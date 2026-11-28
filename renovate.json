@@ -68,9 +68,9 @@
       "minimumReleaseAge": null
     },
     {
-      "description": "Pi updates raise the package.json floors, not only the lockfile, so the declared range names the pi the bridge was built and tested against.",
+      "description": "Pi updates move the lockfile and keep the supported Pi floor while a release fits the range. Raising the floor is a deliberate change, made with the code that needs it and its Requires Pi changelog line.",
       "matchPackageNames": ["@earendil-works/**"],
-      "rangeStrategy": "bump"
+      "rangeStrategy": "update-lockfile"
     },
     {
       "matchDatasources": ["github-releases"],
