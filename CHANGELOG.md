@@ -4,8 +4,8 @@
 
 ### Changed
 
-- Upgrade to **Agent SDK 0.3.332** (Claude Code 2.1.332), which retries stalled streaming replies and reports clearer errors when a proxy cuts a compressed response short.
-- Upgrade to **Agent SDK 0.3.335** (Claude Code 2.1.335). Claude Code retries requests without an explicit thinking-off setting when the model rejects it, and recovers a session after a tool call with malformed input.
+- Upgrade to **Agent SDK 0.3.335** (Claude Code 2.1.335), from 0.3.330. Claude Code now retries stalled streaming replies, reports a clearer error when a proxy cuts a compressed response short, retries without an explicit thinking-off setting when the model rejects it, and recovers a session after a tool call with malformed input. The packages now require Agent SDK 0.3.332 or newer.
+- The HTTP container image updates its dependencies, including `@anthropic-ai/sdk` 1.14.0 and sharp 0.35.6, and pins its base image to Node 26.13.1.
 
 ## [0.15.1] - 2026-11-25
 
