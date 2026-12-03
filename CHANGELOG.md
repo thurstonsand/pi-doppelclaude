@@ -5,6 +5,7 @@
 ### Changed
 
 - Upgrade to **Agent SDK 0.3.332** (Claude Code 2.1.332), which retries stalled streaming replies and reports clearer errors when a proxy cuts a compressed response short.
+- Upgrade to **Agent SDK 0.3.335** (Claude Code 2.1.335). Claude Code retries requests without an explicit thinking-off setting when the model rejects it, and recovers a session after a tool call with malformed input.
 
 ## [0.15.1] - 2026-11-25
 
