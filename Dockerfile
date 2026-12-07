@@ -1,4 +1,4 @@
-FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS build
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS build
 
 WORKDIR /source
 COPY .npmrc package.json package-lock.json tsconfig.json tsconfig.base.json mise.toml ./
@@ -7,7 +7,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 RUN npx tsc -p packages/doppelclaude && \
     npx tsc -p packages/http-doppelclaude
 
-FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
 
 RUN groupadd --gid 3456 doppelclaude && \
     useradd --uid 3456 --gid 3456 --home-dir /var/lib/doppelclaude \

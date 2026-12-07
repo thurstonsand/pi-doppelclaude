@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrade to **Agent SDK 0.3.337** (Claude Code 2.1.337). Claude Code fixes a rare stall introduced in 2.1.335 and is better at recognizing damaged replies before a tool runs with incomplete input.
+- The HTTP container image updates to Node 26.14.0 and `@anthropic-ai/sdk` 1.17.0.
+
 ## [0.15.2] - 2026-12-03
 
 ### Changed
