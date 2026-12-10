@@ -3,10 +3,10 @@
 lockfile_version = 5
 
 [[tools."npm:renovate"]]
-version = "45.15.1"
-aube = { path = ".mise/locks/mise.renovate/npm-renovate/45.15.1~026f02c4", digest = "sha256:1d09c7ab609332c1f073c8b6a5f42f01e189b354ac498ef3b05948ac7aaaed1f" }
+version = "45.17.1"
+aube = { path = ".mise/locks/mise.renovate/npm-renovate/45.17.1~026f02c4", digest = "sha256:ba969b45c76139da1670dc7c6c0f46082b6d664a290f8484c57dc4b67b7c3568" }
 backend = "npm:renovate"
-specifiers = ["45.15.1"]
+specifiers = ["45.17.1"]
 
 [tools."npm:renovate".options]
 allow_builds = '["re2"]'
