@@ -14,7 +14,7 @@ enter = "mise bootstrap --yes --quiet"
 hk = "2.15.0"
 # hk's check and fix hooks run jactionlint, which runs shellcheck over every `run:` script. Renovate
 # does not know mise's `jactionlint` shorthand, so the backend is spelled out.
-"aqua:jdx/jactionlint" = "2.7.0"
+"aqua:jdx/jactionlint" = "2.7.1"
 node = "26.14.0"
 shellcheck = "0.12.0"
 
