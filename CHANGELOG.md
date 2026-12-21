@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.15.4] - 2026-12-21
+
 ### Changed
 
 - Upgrade to **Agent SDK 0.3.353** (Claude Code 2.1.353). Claude Code preserves earlier messages in more resumed sessions, returns complete text in SDK results, and fixes empty results when a reply switches to a fallback model.
