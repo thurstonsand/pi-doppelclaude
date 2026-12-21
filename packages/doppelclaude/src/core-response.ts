@@ -30,10 +30,7 @@ export interface CoreApiRetry {
 }
 
 export type CoreResponseEvent =
-  | RawMessageStreamEvent
-  | CoreTerminalError
-  | CoreResponseResult
-  | CoreApiRetry;
+  RawMessageStreamEvent | CoreTerminalError | CoreResponseResult | CoreApiRetry;
 
 export interface CommandUsageObservation {
   commandId: string;

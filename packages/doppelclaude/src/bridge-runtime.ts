@@ -146,11 +146,7 @@ export type BridgeExecutionObservation =
 
 /** Why a fresh query was spawned: an ordinary turn, or one of the bridge's recoveries. */
 export type QueryTrigger =
-  | "turn"
-  | "dead_query_retry"
-  | "continuation_replay"
-  | "rich_content_replay"
-  | "explicit_replay";
+  "turn" | "dead_query_retry" | "continuation_replay" | "rich_content_replay" | "explicit_replay";
 
 /** A recovery or retirement the bridge applied to a query, each one a workaround to count. */
 export type CompensationKind =
