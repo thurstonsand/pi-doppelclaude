@@ -11,10 +11,10 @@ minimum_release_age = "3d"
 enter = "mise bootstrap --yes --quiet"
 
 [tools]
-hk = "2.17.0"
-# hk's check and fix hooks run jactionlint, which runs shellcheck over every `run:` script. Renovate
-# does not know mise's `jactionlint` shorthand, so the backend is spelled out.
-"aqua:jdx/jactionlint" = "2.7.2"
+hk = "2.18.0"
+# hk's check and fix hooks run arbitre, which runs shellcheck over every `run:` script. Renovate
+# does not know mise's `arbitre` shorthand, so the backend is spelled out.
+"github:jdx/arbitre" = "3.1.0"
 node = "26.15.1"
 shellcheck = "0.12.0"
 
@@ -43,7 +43,7 @@ run = "biome check ."
 
 [tasks."lint:actions"]
 description = "Lint GitHub Actions workflows"
-run = "hk check --all --step jactionlint"
+run = "hk check --all --step arbitre"
 
 # `npm ci` installs a lockfile without resolving it again, so CI would pass one that `npm install`,
 # which Renovate runs, can no longer resolve. This resolves it with the repo's npm and fails if that
@@ -78,7 +78,7 @@ run = "MISE_ENV=renovate mise x -- renovate-config-validator renovate.json"
 
 [tasks.format]
 description = "Format and apply safe fixes"
-run = ["biome check --write .", "hk fix --all --step jactionlint"]
+run = ["biome check --write .", "hk fix --all --step arbitre"]
 
 [tasks.release]
 description = "Release CHANGELOG.md's Unreleased entries as X.Y.Z: version, commit, tag and push"
