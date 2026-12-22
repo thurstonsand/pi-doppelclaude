@@ -3,7 +3,8 @@ FROM node:26.15.1-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927
 WORKDIR /source
 COPY .npmrc package.json package-lock.json tsconfig.json tsconfig.base.json mise.toml ./
 COPY packages ./packages
-RUN npm ci --ignore-scripts --no-audit --no-fund
+RUN npm ci --ignore-scripts --include-workspace-root --workspace=doppelclaude \
+      --workspace=http-doppelclaude --no-audit --no-fund
 RUN npx tsc -p packages/doppelclaude && \
     npx tsc -p packages/http-doppelclaude
 
