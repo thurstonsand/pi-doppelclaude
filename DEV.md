@@ -39,7 +39,7 @@ mise run test:usage                                 # on-demand A/B subscription
 - `tests/int-rejection-smoke.ts` depends on the model misbehaving on request.
 - Do not change production types to make tests easier; mock the real type instead.
 - Shell tests share helpers in `tests/lib/`.
-- Manual live verification of pi and the HTTP frontend lives in SMOKE.md.
+- Manual live verification of pi, Pi Roam and the HTTP frontend lives in SMOKE.md. No offline test drives the Pi Roam plugin.
 
 ## Code style
 
@@ -53,22 +53,23 @@ mise run test:usage                                 # on-demand A/B subscription
 - **Entrypoint / composition root**: `packages/pi-doppelclaude/src/index.ts` — settings load, owner acquisition, provider registration, event wiring.
 - **Bridge owner**: `packages/pi-doppelclaude/src/bridge-owner.ts` — process-scoped singleton across activations.
 - **Bridge runtime**: `packages/doppelclaude/src/bridge-runtime.ts` — Pi-independent query/session/MCP state machine; the core package owns its native request/response types and SDK stream consumer.
-- **Pi adapter**: `packages/pi-doppelclaude/src/pi-runtime.ts` — Pi history, settings, prompt preparation, and tool definitions into core.
+- **Pi adapter**: `packages/pi-doppelclaude/src/pi-runtime.ts` — Pi history, settings, prompt preparation, and tool definitions into core. The Pi Roam plugin uses it too.
 - **HTTP frontend**: `packages/http-doppelclaude/src/server.ts` — the verified Messages endpoint; `cli.ts` supplies `doppelclaude-serve`.
+- **Roam frontend**: `packages/roam-doppelclaude/` — the Pi Roam plugin. `claude-code.ts` serves the model catalog and login state from the server, `conversations.ts` runs a bridge runtime per conversation in each session's worker, and `web.tsx` renders the settings page and notices.
 - **Doppels**: `packages/doppelclaude/src/doppel.ts` — per-conversation session state, the doppel registry, and session sync planning.
 - **Provider**: `packages/pi-doppelclaude/src/provider.ts` — Pi Provider composition. Core consumes SDK events.
 - **Session store**: `packages/doppelclaude/src/session-store.ts` — in-memory SDK SessionStore with writer revision fencing.
-- **Carried context**: `packages/doppelclaude/src/carried-context.ts` — Claude Code's context records a rebuild needs word for word, saved by each frontend (`pi-doppelclaude/src/saved-context.ts`, the HTTP `contexts/` state) so thinking survives a restart.
-- **Compaction**: `packages/pi-doppelclaude/src/compaction.ts` — isolated summary subprocess, file-op carry-forward.
+- **Carried context**: `packages/doppelclaude/src/carried-context.ts` — Claude Code's context records a rebuild needs word for word, saved by each frontend (`pi-doppelclaude/src/saved-context.ts`, the HTTP `contexts/` state, `ContextDoc` in `roam-doppelclaude/conversations.ts`) so thinking survives a restart.
+- **Compaction**: Pi's own. Its summary request asks for no prompt cache, which `pi-runtime.ts` runs as an ephemeral doppel beside the conversation's live query.
 - **Account probe**: `packages/pi-doppelclaude/src/account-probe.ts` — auth/first-party gate.
 - **System prompt**: `packages/pi-doppelclaude/src/system-prompt.ts` — all prompt-rewrite behavior stays isolated here.
-- **Settings**: `packages/pi-doppelclaude/src/settings.ts` — `doppelclaude` block in Pi's shared settings, env overrides.
+- **Settings**: `packages/pi-doppelclaude/src/settings.ts` — the settings schema and env overrides. `pi-settings.ts` reads them from the `doppelclaude` block in Pi's shared settings; `roam-doppelclaude/settings.ts` from `thurstonsand.doppelclaude.json`.
 - **Diagnostics**: `diag/` — one-off measurement scripts and findings.
 
 ## Debugging
 
-- Enable with `doppelclaude.debug.enabled` in Pi settings, or ephemerally with `DOPPELCLAUDE_DEBUG=1` (`DOPPELCLAUDE_DEBUG_PATH` overrides the log path). Env beats settings.
-- **Bridge log** (`~/.pi/agent/doppelclaude.log` by default): sync decisions (`syncResult:doppel=...,reason=...`), session-store operations, MCP reconciliation, served-model usage, CC stderr.
+- Enable with `doppelclaude.debug.enabled` in Pi settings (`debug.enabled` in Pi Roam's settings file), or ephemerally with `DOPPELCLAUDE_DEBUG=1` (`DOPPELCLAUDE_DEBUG_PATH` overrides the log path). Env beats settings.
+- **Bridge log** (`~/.pi/agent/doppelclaude.log` by default, `~/.local/state/pi/doppelclaude/doppelclaude.log` in Pi Roam): sync decisions (`syncResult:doppel=...,reason=...`), session-store operations, MCP reconciliation, served-model usage, CC stderr.
 - **Per-query CC CLI logs** in `cc-cli-logs/` beside the bridge log: the subprocess's own view of session loading and API requests, one file per `query()`. Writer labels `provider` vs `provider-child` distinguish root from reentrant queries.
 - Quick live smoke:
 

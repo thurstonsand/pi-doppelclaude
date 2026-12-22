@@ -10,14 +10,14 @@
 ## Provider and runtime
 
 - **Provider**: The native `pi-ai` Provider registered as `doppelclaude`. Pi's canonical model metadata is authoritative for display and behavior; Claude Code executes the requests.
-- **Bridge owner**: The process-scoped singleton Provider/runtime pair. The first activation builds and owns it; later activations borrow it, so all provider calls route through one runtime.
+- **Bridge owner**: The process-scoped singleton Provider/runtime pair. The first activation builds and owns it; later activations borrow it, so all provider calls route through one runtime. The Roam frontend has no owner: each conversation gets a runtime of its own.
 
 ## Doppels
 
 - **Doppel**: the Claude Code counterpart of one conversation — its session, query lifecycle, and transcript — keyed by the pi session id the caller sends, or a synthetic key when absent.
-- **Host doppel**: the doppel of the pi session hosting this process, designated by `session_start`.
+- **Host doppel**: the doppel of the pi session hosting this process, designated by `session_start`. In Pi Roam, every conversation is the host of its own runtime, subagents included.
 - **Guest doppel**: a doppel keyed by any other pi session id.
-- **Ephemeral doppel**: the doppel of a keyless call — title, working vibe.
+- **Ephemeral doppel**: the doppel of a call that belongs to no conversation's live query — title, working vibe, or a compaction summary.
 
 ### Relationships
 
@@ -54,7 +54,7 @@
 ## Frontends
 
 - **Core**: the `doppelclaude` package — doppels, sync planning, session store, MCP bridge, query lifecycle, retry, refusal, usage, model catalog — speaking Messages API shapes.
-- **Frontend**: a package that adapts one client to core. The **pi frontend** is the `pi-doppelclaude` provider; the **HTTP frontend** is a daemon serving `POST /v1/messages`.
+- **Frontend**: a package that adapts one client to core. The **pi frontend** is the `pi-doppelclaude` provider; the **HTTP frontend** is a daemon serving `POST /v1/messages`; the **Roam frontend** is the `roam-doppelclaude` plugin, which runs the pi frontend's adapter in the worker of each session in Pi Roam, Pi's browser-based server.
 - **Conversation match**: how the HTTP frontend finds a request's doppel without an `Amp Thread URL:` marker — a `derived:` key fingerprinting its system prompt and first message, which every later turn repeats. Within a key, a lane continues when its served canonical history is the request's prior history.
 - **Canonical history**: a Messages API history normalized for comparison: `cache_control` dropped, tool ids replaced by position within their turn.
   _Avoid_: "session" for an Amp thread; Amp has threads, pi has sessions, Claude Code has sessions, a doppel joins one of the first two to one of the third.
