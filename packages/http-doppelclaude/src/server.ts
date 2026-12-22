@@ -40,7 +40,9 @@ const DEFAULT_RUNTIME_LIMIT = 32;
 const DEFAULT_IDLE_TTL = 3_600_000;
 const DEFAULT_REQUEST_TIMEOUT = 600_000;
 const DEFAULT_SHUTDOWN_TIMEOUT = 15_000;
-
+// Past the longest run any working conversation reached in two months of request records, 12. The
+// client feeding back replies the bridge had garbled ran to 761 overnight.
+const MAX_DIVERGED_TOOL_TURNS = 15;
 const CacheControl = Type.Optional(
   Type.Union([Type.Record(Type.String(), Type.Unknown()), Type.Null()]),
 );
@@ -939,6 +941,8 @@ export function createHttpServer(options: HttpServerOptions): Server {
   const states = new Map<string, ThreadState>();
   const closing = new Map<string, Promise<void>>();
   const pending = new Set<string>();
+  /** Per conversation, how many tool results in a row arrived on a history that did not match. */
+  const divergedRuns = new Map<string, number>();
   const aborts = new Set<AbortController>();
   const now = options.now ?? Date.now;
   const catalogSnapshot = {
@@ -1408,6 +1412,13 @@ export function createHttpServer(options: HttpServerOptions): Server {
         Array.isArray(last?.content) &&
         last.content.some((block) => block.type === "tool_result") &&
         (rebuild || !state.pendingTool);
+      // A failed request says nothing about whether the client's history matches, so it neither
+      // extends a run nor ends one.
+      const divergedToolTurns = forcedRebuild
+        ? (divergedRuns.get(threadId) ?? 0)
+        : coldReplay && historyDiverged
+          ? (divergedRuns.get(threadId) ?? 0) + 1
+          : 0;
       const firstRequest = state.requestSignature === undefined;
       const rebuildReason = forcedRebuild
         ? "previous_request_failed"
@@ -1444,7 +1455,17 @@ export function createHttpServer(options: HttpServerOptions): Server {
         forcedRebuild,
         sync: firstRequest ? "first" : rebuild ? "rebuild" : "compatible",
         reason: rebuildReason,
+        divergedToolTurns,
       });
+      if (divergedToolTurns > MAX_DIVERGED_TOOL_TURNS) {
+        // The error ends the client's run; whoever continues the conversation gets a fresh allowance.
+        divergedRuns.delete(threadId);
+        throw new RequestError(
+          `stopped after ${MAX_DIVERGED_TOOL_TURNS} tool results in a row whose history did not match the replies they answer; each one restarts Claude and spends quota. Send a message to continue.`,
+        );
+      }
+      if (divergedToolTurns) divergedRuns.set(threadId, divergedToolTurns);
+      else divergedRuns.delete(threadId);
       if (rebuild) {
         await state.runtime.markRebuild(
           state.forceRebuild

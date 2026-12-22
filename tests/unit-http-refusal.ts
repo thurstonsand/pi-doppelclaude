@@ -358,3 +358,54 @@ describe("refused replies over HTTP", () => {
       }
     });
 });
+
+describe("a conversation whose history never matches", () => {
+  const reply = [served([{ type: "tool_use", id: "call", json: '{"n":42}' }], "tool_use")];
+  /** What a client that lost the call's input sends back. */
+  const mangled = (turns: number): MessageParam[] => [
+    go,
+    ...Array.from({ length: turns }, (_, turn): MessageParam[] => [
+      {
+        role: "assistant",
+        content: [{ type: "tool_use", id: `client-${turn}`, name: "lookup", input: {} }],
+      },
+      answer(`client-${turn}`),
+    ]).flat(),
+  ];
+
+  it("is stopped after 15 mismatched tool results, then allowed to continue", async () => {
+    const app = await serve(reply);
+    try {
+      await app.send([go]);
+      for (let turn = 1; turn <= 15; turn++) await app.send(mangled(turn));
+      const spawned = app.queries.length;
+      await assert.rejects(app.send(mangled(16)), (error: unknown) => {
+        assert.ok(error instanceof Anthropic.APIError);
+        assert.equal(error.status, 400);
+        assert.match(error.message, /stopped after 15 tool results in a row/);
+        return true;
+      });
+      assert.equal(app.queries.length, spawned);
+      await app.send(mangled(16));
+      assert.equal(app.queries.length, spawned + 1);
+      assert.equal(
+        app.queries.reduce((calls, query) => calls + query.orphanedCalls, 0),
+        0,
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("counts only consecutive mismatches", async () => {
+    const app = await serve(reply);
+    try {
+      for (let turn = 1; turn <= 15; turn++) await app.send(mangled(turn));
+      await app.send([{ role: "user", content: "something new" }]);
+      for (let turn = 1; turn <= 15; turn++) await app.send(mangled(turn));
+      assert.ok(app.requests().every((record) => record.outcome === "success"));
+    } finally {
+      await app.close();
+    }
+  });
+});

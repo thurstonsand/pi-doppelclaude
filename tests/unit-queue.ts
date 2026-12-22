@@ -148,6 +148,7 @@ describe("production MCP handlers", () => {
     const queryCtx = runtime.test.hostContext;
     let closeCount = 0;
     const activeQuery = Object.create(null) as Query;
+    activeQuery.interrupt = async () => undefined;
     activeQuery.close = () => {
       closeCount++;
     };

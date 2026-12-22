@@ -123,6 +123,7 @@ describe("bridge runtime isolation", () => {
     let forceClosed = false;
     let writerClosed = false;
     const query = Object.create(null) as Query;
+    query.interrupt = async () => undefined;
     query.close = () => {
       forceClosed = true;
     };
@@ -155,6 +156,7 @@ describe("bridge runtime isolation", () => {
     const context = runtime.test.hostContext;
     context.persistent = true;
     const query = Object.create(null) as Query;
+    query.interrupt = async () => undefined;
     query.close = () => {};
     context.activeQuery = query;
     context.inputQueue = new PushQueue();

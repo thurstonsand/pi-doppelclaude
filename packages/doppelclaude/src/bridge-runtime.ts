@@ -510,6 +510,9 @@ export function createBridgeRuntime(dependencies: BridgeRuntimeDependencies = {}
       debug("provider: waiting for natural query EOF before closing session-store writer");
     } else {
       storeWriter?.invalidate();
+      // close() lets the subprocess run on for two seconds, and the tool calls it abandons come back
+      // to it as answers, so without an interrupt it keeps asking the API for replies nobody reads.
+      activeQuery?.interrupt().catch((error) => debug("provider: interrupt before close", error));
       try {
         activeQuery?.close();
       } catch {}

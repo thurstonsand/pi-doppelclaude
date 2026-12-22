@@ -181,6 +181,7 @@ function harness(toolTurn = false, failAfterResult = false) {
         setMcpServers: async () => ({ added: [] as string[], removed: [] as string[], errors: {} }),
         setModel: async () => {},
         setMaxOutputTokens: async () => {},
+        interrupt: async () => ({}),
         close: () => {
           closes++;
         },
