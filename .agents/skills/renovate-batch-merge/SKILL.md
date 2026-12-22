@@ -48,7 +48,7 @@ A workable approach: `npm pack @anthropic-ai/claude-agent-sdk@<old>` and `@<new>
 
 Look for:
 
-- **New capability that retires a workaround.** `src/bridge-runtime.ts`, `src/session-store.ts`, `src/compaction.ts`, and `src/system-prompt.ts` all carry code that exists only because the SDK could not do something. If it now can, delete ours.
+- **New capability that retires a workaround.** `packages/doppelclaude/src/bridge-runtime.ts`, `packages/doppelclaude/src/session-store.ts`, and `packages/pi-doppelclaude/src/system-prompt.ts` all carry code that exists only because the SDK could not do something. If it now can, delete ours.
 - **Changed or removed surface we depend on.** Control-request shapes, session-store hooks, `query()` options, message and stream event types, permission/tool plumbing.
 - **New options worth adopting** even where nothing is broken — model reporting, usage accounting, hooks.
 
