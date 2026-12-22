@@ -177,6 +177,7 @@ describe("Claude refusal entries", () => {
       onResult() {},
       onSessionId() {},
       onOutputCeiling() {},
+      onRefusedToolCall() {},
     });
 
     assert.deepEqual(

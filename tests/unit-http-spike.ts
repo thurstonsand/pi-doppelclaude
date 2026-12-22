@@ -82,6 +82,7 @@ async function* native(
       message: value,
       observedUsage: value.usage,
       observedModel: value.model,
+      attempts: [],
       lifecycle: "closed",
       error: null,
     },
@@ -2130,6 +2131,7 @@ describe("native HTTP frontend", () => {
                   id: "r",
                   requestedModel: "claude-haiku-4-5",
                   message: message([]),
+                  attempts: [],
                   lifecycle: "failed",
                   error: { reason: "error", message: "native boom" },
                 },
@@ -2159,6 +2161,58 @@ describe("native HTTP frontend", () => {
       assert.doesNotMatch(JSON.stringify(logs), /native boom|test-key/);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("records what a reply used after its client disconnects", async () => {
+    const app = await harness([], {
+      createRuntime: () =>
+        ({
+          ...fakeRuntime([]),
+          async *turn(request: RuntimeRequest): AsyncIterable<CoreResponseEvent> {
+            const value = { ...message([]), model: "claude-opus-5" };
+            yield { type: "message_start", message: value };
+            await new Promise((resolve) => request.signal?.addEventListener("abort", resolve));
+            yield {
+              type: "content_block_start",
+              index: 0,
+              content_block: { type: "text", text: "late", citations: null },
+            };
+            yield {
+              type: "terminal_error",
+              reason: "aborted",
+              message: "Operation aborted",
+              response: {
+                commandId: "c",
+                id: "r",
+                requestedModel: "claude-opus-5",
+                message: value,
+                attempts: [{ model: "claude-opus-5", stopReason: null, usage: value.usage }],
+                lifecycle: "failed",
+                error: { reason: "aborted", message: "Operation aborted" },
+              },
+            };
+          },
+        }) as never,
+    });
+    try {
+      const response = await app.post(body(A));
+      const reader = response.body?.getReader();
+      await reader?.read();
+      await reader?.cancel();
+      while (!app.logs.some((record) => record.event === "request_complete"))
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      const record = app.logs.find((entry) => entry.event === "request_complete");
+      assert.equal(record?.outcome, "disconnect");
+      assert.deepEqual(record?.attempts, [
+        {
+          model: "claude-opus-5",
+          stopReason: null,
+          usage: { input: 11, cache_read: 5, cache_creation: 3, output: 7 },
+        },
+      ]);
+    } finally {
+      await app.close();
     }
   });
 

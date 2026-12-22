@@ -11,8 +11,13 @@
 - **Compaction is now pi's own.** Pi writes the summary through Doppelclaude like any other request, instead of Doppelclaude running its own copy of pi's compaction. Summaries still run in a separate Claude Code process, and `allowExtraUsage` now covers them. They still carry the read and modified file lists forward, except that a session's first compaction after upgrading drops the lists from compactions older versions made.
 - **Dropped thinking is reported once.** Resuming a session no longer repeats the warning for thinking an earlier reply already reported. A compaction starts the count again.
 
+- **HTTP: request records list every attempt.** `attempts` gives the model, stop reason, and token usage of each reply Claude Code asked for, including refused ones. `usage` still covers only the reply that was served.
+
 ### Fixed
 
+- **HTTP: a reply rerouted after a refusal arrives intact.** When Claude refused a reply it had begun and Claude Code retried on another model, clients received the retry's text and tool input empty. The client then ran empty tool calls and sent back a history that did not match, which started a new session, a new refusal, and the same damage, without end.
+- **A rerouted reply that calls no tool is no longer reported as a refusal.** The refused attempt's error outlived the retry that answered.
+- **Tool calls from a refused reply are never run.** If Claude refuses after it has started a tool call, the reply now ends in an error. Before, the client could run the call, even with its input cut off.
 - **Stopping a reply that follows a tool call works when each request brings its own abort signal**, as the HTTP frontend's do. A client that disconnected there left Claude Code answering.
 
 ## [0.15.4] - 2026-12-21

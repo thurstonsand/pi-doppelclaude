@@ -57,6 +57,7 @@ async function* successful(): AsyncIterable<CoreResponseEvent> {
       id: "r",
       requestedModel: model,
       message,
+      attempts: [],
       lifecycle: "closed",
       error: null,
     },

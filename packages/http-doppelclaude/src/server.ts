@@ -8,14 +8,18 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { type ModelInfo, query } from "@anthropic-ai/claude-agent-sdk";
-import type { MessageParam, Tool } from "@anthropic-ai/sdk/resources/messages/messages";
+import type { MessageParam, Tool, Usage } from "@anthropic-ai/sdk/resources/messages/messages";
 import {
   type BridgeExecutionObservation,
   type BridgeRuntimeDependencies,
   createBridgeRuntime,
 } from "doppelclaude/bridge-runtime";
 import { type CarriedContext, readCarriedContext } from "doppelclaude/carried-context";
-import type { CoreResponseEvent, CoreResponseRecord } from "doppelclaude/core-response";
+import type {
+  CoreAttempt,
+  CoreResponseEvent,
+  CoreResponseRecord,
+} from "doppelclaude/core-response";
 import { canonicalClaudeModelId } from "doppelclaude/model-id";
 import type { RuntimeRequest } from "doppelclaude/runtime-request";
 import sharp from "sharp";
@@ -36,6 +40,7 @@ const DEFAULT_RUNTIME_LIMIT = 32;
 const DEFAULT_IDLE_TTL = 3_600_000;
 const DEFAULT_REQUEST_TIMEOUT = 600_000;
 const DEFAULT_SHUTDOWN_TIMEOUT = 15_000;
+
 const CacheControl = Type.Optional(
   Type.Union([Type.Record(Type.String(), Type.Unknown()), Type.Null()]),
 );
@@ -824,16 +829,51 @@ async function writeOutput(response: ServerResponse, value: string): Promise<voi
 async function sse(response: ServerResponse, event: string, data: unknown): Promise<void> {
   await writeOutput(response, `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
+interface UsageRecord {
+  input: number | null;
+  cache_read: number | null;
+  cache_creation: number | null;
+  output: number | null;
+}
+interface AttemptRecord {
+  model: string | null;
+  stopReason: string | null;
+  usage: UsageRecord;
+}
+function usageRecord(usage: Partial<Usage> | undefined): UsageRecord {
+  return {
+    input: usage?.input_tokens ?? null,
+    cache_read: usage?.cache_read_input_tokens ?? null,
+    cache_creation: usage?.cache_creation_input_tokens ?? null,
+    output: usage?.output_tokens ?? null,
+  };
+}
+function stableModel(model: string | undefined): string | null {
+  return model && STABLE_CLAUDE_MODEL.test(model) ? model : null;
+}
+function attemptRecord({ model, stopReason, usage }: CoreAttempt): AttemptRecord {
+  return { model: stableModel(model), stopReason, usage: usageRecord(usage) };
+}
 async function writeStream(
   response: ServerResponse,
   source: AsyncIterable<CoreResponseEvent>,
   state: ThreadState,
   assistantOrdinal: number,
+  replies: AttemptRecord[],
 ): Promise<CoreResponseRecord> {
   let final: CoreResponseRecord | undefined;
   let stopped = false;
   let emitted = false;
+  let undelivered: { error: unknown } | undefined;
+  // A client may run a tool call the moment its block stops, and Claude can still refuse the reply
+  // after that. The stop, and what follows it, waits for the message_delta only a good reply gets.
+  const toolBlocks = new Set<number>();
+  let held: CoreResponseEvent[] | undefined;
   for await (const event of source) {
+    if (event.type === "terminal_error" || event.type === "response")
+      replies.push(...event.response.attempts.map(attemptRecord));
+    // A client that left takes no more events, but the attempts it paid for are still to come.
+    if (undelivered) continue;
     if (event.type === "terminal_error") {
       throw new StreamError(event.message, event.retryableStatus, emitted);
     }
@@ -846,9 +886,22 @@ async function writeStream(
       continue;
     }
     if (event.type === "api_retry") continue;
-    await sse(response, event.type, event);
-    emitted = true;
+    if (event.type === "content_block_start" && event.content_block.type === "tool_use")
+      toolBlocks.add(event.index);
+    if (event.type === "content_block_stop" && toolBlocks.has(event.index)) held ??= [];
+    if (held && event.type !== "message_delta") {
+      held.push(event);
+      continue;
+    }
+    try {
+      for (const ready of [...(held ?? []), event]) await sse(response, ready.type, ready);
+      held = undefined;
+      emitted = true;
+    } catch (error) {
+      undelivered = { error };
+    }
   }
+  if (undelivered) throw undelivered.error;
   if (!final) throw new Error("bridge stream ended without a native response record");
   if (stopped) await sse(response, "message_stop", { type: "message_stop" });
   let ordinal = 0;
@@ -1350,6 +1403,11 @@ export function createHttpServer(options: HttpServerOptions): Server {
         state.requestSignature !== undefined && state.requestSignature !== signature;
       const rebuild = state.forceRebuild || historyDiverged || signatureChanged;
       const forcedRebuild = state.forceRebuild;
+      const last = body.messages.at(-1);
+      const coldReplay =
+        Array.isArray(last?.content) &&
+        last.content.some((block) => block.type === "tool_result") &&
+        (rebuild || !state.pendingTool);
       const firstRequest = state.requestSignature === undefined;
       const rebuildReason = forcedRebuild
         ? "previous_request_failed"
@@ -1454,12 +1512,6 @@ export function createHttpServer(options: HttpServerOptions): Server {
         toolNameToSdk,
         toolNameToClient,
       };
-      const last = normalized.messages.at(-1);
-      const coldReplay =
-        last?.role === "user" &&
-        Array.isArray(last.content) &&
-        last.content.some((block) => block.type === "tool_result") &&
-        (rebuild || !state.pendingTool);
       const assistantOrdinal = body.messages.filter(
         (message) => message.role === "assistant",
       ).length;
@@ -1467,6 +1519,8 @@ export function createHttpServer(options: HttpServerOptions): Server {
       stage = "execution";
       diagnostic.coldReplay = coldReplay;
       diagnostic.retries = 0;
+      const replies: AttemptRecord[] = [];
+      diagnostic.attempts = replies;
       let final: CoreResponseRecord;
       try {
         const attempts = anonymous ? 0 : (options.retryAttempts ?? 2);
@@ -1481,6 +1535,7 @@ export function createHttpServer(options: HttpServerOptions): Server {
                 : state.runtime.turn(runtimeRequest),
               state,
               assistantOrdinal,
+              replies,
             );
             break;
           } catch (error) {
@@ -1523,7 +1578,6 @@ export function createHttpServer(options: HttpServerOptions): Server {
       state.configurationFingerprint = configurationFingerprint;
       state.configurationFields = configurationFields;
       state.lastActivity = now();
-      const observedUsage = final.observedUsage;
       log({
         ...diagnostic,
         event: "request_complete",
@@ -1534,17 +1588,9 @@ export function createHttpServer(options: HttpServerOptions): Server {
         threadId: safeThreadId,
         markerCount,
         commandId: final.commandId,
-        servedModel:
-          final.observedModel && STABLE_CLAUDE_MODEL.test(final.observedModel)
-            ? final.observedModel
-            : null,
+        servedModel: stableModel(final.observedModel),
         executions: state.observationState.observations,
-        usage: {
-          input: observedUsage?.input_tokens ?? null,
-          cache_read: observedUsage?.cache_read_input_tokens ?? null,
-          cache_creation: observedUsage?.cache_creation_input_tokens ?? null,
-          output: observedUsage?.output_tokens ?? null,
-        },
+        usage: usageRecord(final.observedUsage),
         outcome: "success",
       });
       response.end();

@@ -68,6 +68,7 @@ async function* stream(gate?: Promise<void>): AsyncIterable<CoreResponseEvent> {
       id: "r",
       requestedModel: message.model,
       message,
+      attempts: [],
       lifecycle: "closed",
       error: null,
     },

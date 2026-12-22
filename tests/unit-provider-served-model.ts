@@ -103,6 +103,7 @@ describe("provider served-model reporting", () => {
         onResult() {},
         onSessionId() {},
         onOutputCeiling() {},
+        onRefusedToolCall() {},
       },
     );
 
@@ -121,6 +122,7 @@ describe("provider served-model reporting", () => {
         onResult() {},
         onSessionId() {},
         onOutputCeiling() {},
+        onRefusedToolCall() {},
       },
     );
     assert.deepEqual(warnings, [DETECTED, RECAP]);
@@ -138,6 +140,7 @@ describe("provider served-model reporting", () => {
         onResult() {},
         onSessionId() {},
         onOutputCeiling() {},
+        onRefusedToolCall() {},
       },
     );
     assert.equal(warnings.length, 4);
@@ -157,6 +160,7 @@ describe("provider served-model reporting", () => {
         onResult() {},
         onSessionId() {},
         onOutputCeiling() {},
+        onRefusedToolCall() {},
       },
     );
 
@@ -177,6 +181,7 @@ describe("provider served-model reporting", () => {
         onResult() {},
         onSessionId() {},
         onOutputCeiling() {},
+        onRefusedToolCall() {},
       },
     );
     assert.deepEqual(warnings, [DETECTED]);
@@ -205,6 +210,7 @@ describe("provider served-model reporting", () => {
         onResult() {},
         onSessionId() {},
         onOutputCeiling() {},
+        onRefusedToolCall() {},
       },
     );
 

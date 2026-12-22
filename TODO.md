@@ -114,16 +114,14 @@
 - **Refused partial output stays in the transcript**: `SDKModelRefusalFallbackMessage`
   carries `retracted_message_uuids` and `refused_user_message_uuid`; Claude Code
   splices those messages out of its own transcript. We cannot act on either
-  field yet, and three things are missing.
-  First, evidence: it is unconfirmed whether a refused partial ever reaches pi.
-  Claude Code's telemetry distinguishes `midStream` refusals and counts
-  `discardedBlockCount`, so partials clearly exist upstream — but if the SDK
-  withholds them from us until after the refusal, there is nothing to retract
-  and this item is moot. Determine this with a live probe before building.
-  Second, correlation: the bridge never records SDK assistant message uuids, so
+  field yet. The partials do reach us: Claude Code 2.1.353 streams a refused
+  reply's blocks as they arrive, then the retry's, in one turn. A refused tool
+  call fails the turn, since the client would run it; refused text and thinking
+  stay ahead of the retry's. Removing them needs two things.
+  First, correlation: the bridge never records SDK assistant message uuids, so
   a retracted uuid cannot be mapped to the content we emitted. Cheap to fix — a
   map in `query-state.ts` keyed by uuid.
-  Third, a retraction primitive, which does not exist on either side of the
+  Second, a retraction primitive, which does not exist on either side of the
   boundary. `AssistantMessageEvent` (pi-ai `types.d.ts:365`) has no event
   meaning "discard what I streamed for this message"; once `text_delta` is
   emitted, `partial` carries it to `done`. The extension API offers only

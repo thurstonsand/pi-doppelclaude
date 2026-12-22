@@ -39,6 +39,13 @@ export interface CommandUsageObservation {
   modelUsage: SdkModelUsage | null;
 }
 
+/** One reply Claude Code asked the API for. A refused reply it retried is an attempt of its own. */
+export interface CoreAttempt {
+  model: string;
+  stopReason: string | null;
+  usage: Partial<Usage>;
+}
+
 export interface CoreResponseRecord {
   readonly commandId: string;
   readonly id: string;
@@ -46,6 +53,8 @@ export interface CoreResponseRecord {
   message: Message;
   observedUsage?: Partial<Usage>;
   observedModel?: string;
+  /** Every reply streamed into this response, oldest first; `message` keeps only the last's usage. */
+  attempts: CoreAttempt[];
   lifecycle: "open" | "closed" | "failed";
   error: { reason: "aborted" | "error"; message: string } | null;
   rawStopReason?: string;
@@ -92,6 +101,7 @@ export function createCoreResponse(
       commandId,
       id,
       requestedModel,
+      attempts: [],
       lifecycle: "open",
       error: null,
       message: {

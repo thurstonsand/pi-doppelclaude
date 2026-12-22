@@ -77,6 +77,7 @@ async function replay(name: string, { toolNames = ["read"] }: { toolNames?: stri
       capturedSessionId = sessionId;
     },
     onOutputCeiling() {},
+    onRefusedToolCall() {},
   });
   runtime.test.finalizeCurrentResponse(c);
   await projected;

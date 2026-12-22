@@ -815,6 +815,15 @@ export function createBridgeRuntime(dependencies: BridgeRuntimeDependencies = {}
           observeCompensation(queryCtx, "output_ceiling_retired", null);
           discardQuery(queryCtx, "output ceiling reached", "rebuild");
         },
+        onRefusedToolCall() {
+          if (queryCtx.closing) return;
+          failQuery(
+            queryCtx,
+            "error",
+            "Claude refused this reply after starting a tool call; the call was not run",
+            "rebuild",
+          );
+        },
         onResult(result) {
           if (queryCtx.closing) return;
           const verdict = queryCtx.turnResultVerdict;

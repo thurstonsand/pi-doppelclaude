@@ -156,6 +156,7 @@ describe("provider SDK result errors", () => {
         onResult() {},
         onSessionId() {},
         onOutputCeiling() {},
+        onRefusedToolCall() {},
       },
     );
     runtime.test.finalizeCurrentResponse(queryCtx);
@@ -230,6 +231,7 @@ describe("provider SDK result errors", () => {
         onResult() {},
         onSessionId() {},
         onOutputCeiling() {},
+        onRefusedToolCall() {},
       },
     );
     runtime.test.finalizeCurrentResponse(queryCtx);
@@ -302,6 +304,7 @@ describe("provider stop reasons", () => {
         onResult() {},
         onSessionId() {},
         onOutputCeiling() {},
+        onRefusedToolCall() {},
       },
     );
     runtime.test.finalizeCurrentResponse(queryCtx);
@@ -417,7 +420,7 @@ describe("native response completion", () => {
       new Map(),
       fakeModel.id,
       context,
-      { onResult() {}, onSessionId() {}, onOutputCeiling() {} },
+      { onResult() {}, onSessionId() {}, onOutputCeiling() {}, onRefusedToolCall() {} },
     );
     coreRuntime.test.finalizeCurrentResponse(context);
     await collecting;
@@ -532,7 +535,7 @@ describe("native response completion", () => {
         new Map(),
         fakeModel.id,
         context,
-        { onResult() {}, onSessionId() {}, onOutputCeiling() {} },
+        { onResult() {}, onSessionId() {}, onOutputCeiling() {}, onRefusedToolCall() {} },
       );
       coreRuntime.test.finalizeCurrentResponse(context);
       await collecting;
@@ -580,7 +583,7 @@ describe("native response completion", () => {
       new Map(),
       fakeModel.id,
       context,
-      { onResult() {}, onSessionId() {}, onOutputCeiling() {} },
+      { onResult() {}, onSessionId() {}, onOutputCeiling() {}, onRefusedToolCall() {} },
     );
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(

@@ -14,11 +14,16 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import type {
   ContentBlock,
+  RawMessageStartEvent,
   RawMessageStreamEvent,
   ToolUseBlock,
 } from "@anthropic-ai/sdk/resources/messages/messages";
 import { parse as parsePartialJsonText } from "partial-json";
-import { applySdkUsage, type CoreResponseHandle } from "./core-response.js";
+import {
+  applySdkUsage,
+  type CoreResponseHandle,
+  type CoreResponseRecord,
+} from "./core-response.js";
 import { withReloginHint } from "./dead-query.js";
 import { recordSdkMessage } from "./debug.js";
 import { canonicalClaudeModelId } from "./model-id.js";
@@ -51,6 +56,8 @@ export interface QueryConsumerHooks {
   onSessionId(sessionId: string): void;
   /** The model stopped at the output ceiling and the reply has closed on that stop. */
   onOutputCeiling(): void;
+  /** Claude refused a reply after streaming a tool call the client must not run. */
+  onRefusedToolCall(): void;
   onMirrorError?(message: SDKMirrorErrorMessage): void;
   /** Claude Code is retrying an API request itself, invisible to the caller otherwise. */
   onApiRetry?(message: SDKAPIRetryMessage): void;
@@ -291,6 +298,20 @@ export function createProviderStreamRuntime(dependencies: ProviderStreamDependen
     c.currentResponse.stream.push(structuredClone(event));
   }
 
+  /** Claude Code retries a refused reply inside the same turn, so one response can stream several
+   *  API messages. How the refused one stopped says nothing about the reply that replaces it. */
+  function beginAttempt(event: RawMessageStartEvent, c: QueryContext, record: CoreResponseRecord) {
+    record.error = null;
+    record.message.stop_reason = null;
+    record.message.stop_sequence = null;
+    c.terminalMessageDelta = null;
+    record.attempts.push({
+      model: canonicalClaudeModelId(event.message.model ?? record.requestedModel),
+      stopReason: null,
+      usage: structuredClone(event.message.usage),
+    });
+  }
+
   function processStreamEvent(
     message: SDKMessage,
     customToolNameToPi: Map<string, string>,
@@ -314,6 +335,7 @@ export function createProviderStreamRuntime(dependencies: ProviderStreamDependen
           : undefined;
     if (transformations) c.turnOutput.inputTransformations = structuredClone(transformations);
     if (event.type === "message_start") {
+      beginAttempt(event, c, c.turnOutput);
       noteServedModel(event.message.model, requestedModel, c);
       applySdkUsage(c.turnOutput, event.message.usage);
       c.currentResponse.pendingStart = {
@@ -333,11 +355,11 @@ export function createProviderStreamRuntime(dependencies: ProviderStreamDependen
         block.name = mapSdkToolNameToPi(block.name, customToolNameToPi);
       }
       output.content.push(block);
-      c.openStreamBlocks.set(event.index, {
-        contentIndex: output.content.length - 1,
-        partialJson: "",
-      });
-      pushNativeEvent({ ...event, content_block: block }, c);
+      // Each attempt numbers its blocks from 0, but the client sees one message, where an index
+      // is a block's position.
+      const contentIndex = output.content.length - 1;
+      c.openStreamBlocks.set(event.index, { contentIndex, partialJson: "" });
+      pushNativeEvent({ ...event, index: contentIndex, content_block: block }, c);
       return;
     }
     if (event.type === "content_block_delta") {
@@ -352,13 +374,17 @@ export function createProviderStreamRuntime(dependencies: ProviderStreamDependen
           block.signature += event.delta.signature;
         else if (event.delta.type === "input_json_delta" && block.type === "tool_use")
           open.partialJson += event.delta.partial_json;
+        pushNativeEvent({ ...event, index: open.contentIndex }, c);
       }
-      pushNativeEvent(event, c);
       return;
     }
     if (event.type === "content_block_stop") {
+      const open = c.openStreamBlocks.get(event.index);
+      if (!open) return;
       parseOpenToolInput(c, event.index);
       c.openStreamBlocks.delete(event.index);
+      pushNativeEvent({ ...event, index: open.contentIndex }, c);
+      return;
     }
     if (event.type === "message_delta") {
       output.stop_reason = event.delta.stop_reason;
@@ -400,7 +426,15 @@ export function createProviderStreamRuntime(dependencies: ProviderStreamDependen
           break;
       }
       applySdkUsage(c.turnOutput, event.usage);
+      const attempt = c.turnOutput.attempts.at(-1);
+      if (attempt) {
+        attempt.stopReason = event.delta.stop_reason;
+        attempt.usage = { ...attempt.usage, ...structuredClone(event.usage) };
+      }
       c.terminalMessageDelta = structuredClone(event);
+      // Claude Code cancels the refused reply's running calls and retries, but the client already
+      // holds the call and nothing in the stream can take it back.
+      if (event.delta.stop_reason === "refusal" && c.turnSawToolCall) hooks.onRefusedToolCall();
       return;
     }
     if (event.type === "message_stop") {

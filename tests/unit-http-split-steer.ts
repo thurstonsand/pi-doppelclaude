@@ -65,6 +65,7 @@ async function* native(
       message: value,
       observedUsage: value.usage,
       observedModel: value.model,
+      attempts: [],
       lifecycle: "closed",
       error: null,
     },
