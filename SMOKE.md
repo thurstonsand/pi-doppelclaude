@@ -6,7 +6,7 @@ Live checks against the real Claude Code binary. Every run consumes subscription
 
 1. `mise run check` — the prompt-structure canaries in `tests/unit-system-prompt.ts` fail if pi renamed a section or a docs label.
 2. Re-record the SDK stream fixtures (see DEV.md) and read the diff.
-3. Run the pi smoke and the HTTP smoke below.
+3. Run the pi, Pi Roam and HTTP smokes below.
 
 ## Pi
 
@@ -25,6 +25,27 @@ Pass: the reply quotes the file. In `$PI_CODING_AGENT_DIR/doppelclaude.log`:
 - a `syncResult` line with the expected path (`clean-start` on a fresh session).
 - an `mcp handler: read` line — the tool call round-tripped through pi.
 - no 400. A 400 billed as extra usage means pi's wording reached Anthropic; check the replacements still land.
+
+## Pi Roam
+
+No offline test drives the plugin, so run this after changing it, `pi-runtime.ts` or the core. Install Pi Roam (`curl -fsSL https://pi.dev/roam/install.sh | sh`) and put `{ "debug": { "enabled": true } }` in `thurstonsand.doppelclaude.json` beside the server's `pi.json`.
+
+```sh
+mise run build
+pi-roam plugin check packages/roam-doppelclaude
+pi-roam plugin install --yes "$PWD/packages/roam-doppelclaude"
+pi-roam restart
+```
+
+After changing `packages/doppelclaude` or `packages/pi-doppelclaude`, build and restart again: Pi Roam loads both through Node, which keeps them until the server stops. `pi-roam apply` is enough for the plugin's own files.
+
+In a session on a **Claude Code** model, with `~/.local/state/pi/doppelclaude/doppelclaude.log` open:
+
+- a prompt that needs two or more tool calls finishes on one `clean-start`. A run that dies after its first tool means a request's end reached Claude Code as a stop.
+- Stop during a long reply, then send a message: the reply continues the conversation with `path=reuse`.
+- `/compact` logs an `ephemeral` doppel, and the next message logs `path=rebuild` and still knows what was said before. Pi Roam keeps the last 20,000 tokens as they are, so have the session read a large file first.
+- `pi-roam restart`, then another message, logs `context=saved`.
+- a subagent logs a second `host` doppel, then `closing query (subagent answered)`.
 
 ## HTTP
 

@@ -2,7 +2,13 @@
 
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { coreDependents, packagePaths, readJson, root, stableVersion } from "./release-state.mjs";
+import {
+  manifestPaths,
+  readJson,
+  root,
+  siblingDependencies,
+  stableVersion,
+} from "./release-state.mjs";
 
 const version = process.argv[2];
 if (!version || !stableVersion.test(version)) {
@@ -10,11 +16,9 @@ if (!version || !stableVersion.test(version)) {
   process.exit(2);
 }
 
-for (const packagePath of packagePaths) {
-  const manifest = await readJson(packagePath);
+for (const path of manifestPaths) {
+  const manifest = await readJson(path);
   manifest.version = version;
-  if (coreDependents.includes(packagePath)) {
-    manifest.dependencies.doppelclaude = version;
-  }
-  await writeFile(resolve(root, packagePath), `${JSON.stringify(manifest, null, 2)}\n`);
+  for (const name of siblingDependencies(manifest)) manifest.dependencies[name] = version;
+  await writeFile(resolve(root, path), `${JSON.stringify(manifest, null, 2)}\n`);
 }

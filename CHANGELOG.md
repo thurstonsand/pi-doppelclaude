@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Claude models in Pi Roam** — `packages/roam-doppelclaude` is a [Pi Roam](https://pi.dev/roam) plugin that adds Claude Code as a model provider, on the same bridge as pi's TUI. It is not on npm; its README covers installing it from a checkout.
+
 ### Changed
 
 - **Compaction is now pi's own.** Pi writes the summary through Doppelclaude like any other request, instead of Doppelclaude running its own copy of pi's compaction. Summaries still run in a separate Claude Code process and keep the read and modified file lists, and `allowExtraUsage` now covers them.

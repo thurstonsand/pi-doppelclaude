@@ -95,7 +95,7 @@ run = [
 
 [tasks.typecheck]
 description = "Type-check TypeScript"
-run = "mise run build && tsc --noEmit"
+run = "mise run build && tsc -p packages/roam-doppelclaude && tsc --noEmit"
 
 [tasks.test]
 description = "Run the full test suite (hits live APIs)"

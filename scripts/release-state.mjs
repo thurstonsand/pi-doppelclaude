@@ -3,18 +3,20 @@ import { resolve } from "node:path";
 
 export const root = resolve(import.meta.dirname, "..");
 
-export const packagePaths = [
+/** Every manifest that carries the release's version: Pi Roam reads a plugin's from plugin.json. */
+export const manifestPaths = [
   "package.json",
   "packages/doppelclaude/package.json",
   "packages/pi-doppelclaude/package.json",
   "packages/http-doppelclaude/package.json",
+  "packages/roam-doppelclaude/package.json",
+  "packages/roam-doppelclaude/plugin.json",
 ];
 
-/** The frontends pin the core at the version they release with. */
-export const coreDependents = [
-  "packages/pi-doppelclaude/package.json",
-  "packages/http-doppelclaude/package.json",
-];
+/** The packages here that a manifest depends on. It pins them at the version it releases with. */
+export function siblingDependencies(manifest) {
+  return ["doppelclaude", "pi-doppelclaude"].filter((name) => manifest.dependencies?.[name]);
+}
 
 export const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
@@ -82,13 +84,15 @@ export async function releaseProblems(tag) {
   const version = changelog.releases[0]?.version;
   if (!version) return [...problems, "CHANGELOG.md has no release"];
 
-  for (const path of packagePaths) {
+  for (const path of manifestPaths) {
     const manifest = await readJson(path);
     if (manifest.version !== version) {
       problems.push(`${path} is version ${manifest.version}, CHANGELOG.md is at ${version}`);
     }
-    if (coreDependents.includes(path) && manifest.dependencies.doppelclaude !== version) {
-      problems.push(`${path} depends on doppelclaude ${manifest.dependencies.doppelclaude}`);
+    for (const name of siblingDependencies(manifest)) {
+      if (manifest.dependencies[name] !== version) {
+        problems.push(`${path} depends on ${name} ${manifest.dependencies[name]}`);
+      }
     }
   }
   if (tag !== undefined && tag !== `v${version}`) {

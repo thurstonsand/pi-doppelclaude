@@ -5,7 +5,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   compareVersions,
-  packagePaths,
+  manifestPaths,
   parseChangelog,
   releaseProblems,
   root,
@@ -82,7 +82,7 @@ run("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", 
 const staged = await releaseProblems(tag);
 if (staged.length > 0) throw new Error(`release prep left problems: ${staged.join("; ")}`);
 
-run("git", ["add", "CHANGELOG.md", "package-lock.json", ...packagePaths]);
+run("git", ["add", "CHANGELOG.md", "package-lock.json", ...manifestPaths]);
 run("git", ["commit", "--quiet", "--message", `chore(release): ${version}`]);
 const notes = run("scripts/extract-release-notes.sh", [tag]);
 run("git", ["tag", "--annotate", tag, "--cleanup=verbatim", "--file=-"], `${notes}\n`);

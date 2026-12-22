@@ -43,6 +43,10 @@ pi -e ./packages/pi-doppelclaude/dist/index.js
 
 [`http-doppelclaude`](packages/http-doppelclaude/README.md) serves an authenticated Anthropic Messages endpoint for Amp Custom URL connections. It shares the same core as the Pi provider, keeps conversations isolated by Amp thread ID, and lets Amp execute its own tools. The repository publishes a daemon-only image at `ghcr.io/thurstonsand/http-doppelclaude`; deployment automation supplies secrets, networking, and service supervision. See the package README for image defaults, configuration, and lifecycle limits.
 
+## Pi Roam
+
+[`roam-doppelclaude`](packages/roam-doppelclaude/README.md) is a [Pi Roam](https://pi.dev/roam) plugin that adds the same Claude models to Pi's browser-based server, through the Claude Code installed on that server. It is not on npm yet; its README covers installing it from a checkout. Pi Roam needs none of the prompt replacements below.
+
 ## Read this part
 
 > [!IMPORTANT]

@@ -57,10 +57,12 @@ describe("release version preparation", () => {
         "packages/doppelclaude/package.json",
         "packages/pi-doppelclaude/package.json",
         "packages/http-doppelclaude/package.json",
+        "packages/roam-doppelclaude/package.json",
+        "packages/roam-doppelclaude/plugin.json",
       ]) {
         assert.equal((await readJson<{ version: string }>(join(temp, path))).version, "1.2.3");
       }
-      for (const frontend of ["pi-doppelclaude", "http-doppelclaude"]) {
+      for (const frontend of ["pi-doppelclaude", "http-doppelclaude", "roam-doppelclaude"]) {
         const manifest = await readJson<{ dependencies: { doppelclaude: string } }>(
           join(temp, "packages", frontend, "package.json"),
         );
@@ -79,6 +81,8 @@ describe("release version preparation", () => {
       assert.equal(lock.packages["node_modules/doppelclaude"].resolved, "packages/doppelclaude");
       assert.equal(lock.packages["packages/pi-doppelclaude"].dependencies?.doppelclaude, "1.2.3");
       assert.equal(lock.packages["packages/http-doppelclaude"].dependencies?.doppelclaude, "1.2.3");
+      const roam = lock.packages["packages/roam-doppelclaude"].dependencies;
+      assert.equal(roam?.["pi-doppelclaude"], "1.2.3");
 
       await run("npm", ["ci", "--ignore-scripts", "--offline", "--no-audit", "--no-fund"], temp);
     } finally {
@@ -102,11 +106,14 @@ describe("release check", () => {
     try {
       await cp(join(root, "package.json"), join(temp, "package.json"));
       await cp(join(root, "scripts"), join(temp, "scripts"), { recursive: true });
-      for (const name of ["doppelclaude", "pi-doppelclaude", "http-doppelclaude"]) {
-        await cp(
-          join(root, "packages", name, "package.json"),
-          join(temp, "packages", name, "package.json"),
-        );
+      for (const manifest of [
+        "doppelclaude/package.json",
+        "pi-doppelclaude/package.json",
+        "http-doppelclaude/package.json",
+        "roam-doppelclaude/package.json",
+        "roam-doppelclaude/plugin.json",
+      ]) {
+        await cp(join(root, "packages", manifest), join(temp, "packages", manifest));
       }
       await run(process.execPath, ["scripts/set-release-version.mjs", "1.2.3"], temp);
       await writeFile(join(temp, "CHANGELOG.md"), ["# Changelog", "", ...changelog].join("\n"));
