@@ -2,13 +2,15 @@
 // it sends, so an SDK upgrade that adds its own text to the caller's prompt fails here.
 
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import type { Options } from "@anthropic-ai/claude-agent-sdk";
+import { type Options, query } from "@anthropic-ai/claude-agent-sdk";
 import type { MessageCreateParams, TextBlockParam } from "@anthropic-ai/sdk/resources/messages";
 import { createBridgeRuntime } from "doppelclaude/bridge-runtime";
 
@@ -54,6 +56,26 @@ describe("the request Claude Code sends", () => {
   });
   const originalEnv = { ...process.env };
   const configDir = mkdtempSync(join(tmpdir(), "doppelclaude-prompt-"));
+  const exits: Promise<unknown>[] = [];
+  const runtime = createBridgeRuntime({
+    queryFactory: ({ prompt, options }) =>
+      query({
+        prompt,
+        options: {
+          ...options,
+          spawnClaudeCodeProcess: ({ command, args, cwd, env, signal }) => {
+            const child = spawn(command, args, {
+              cwd,
+              env,
+              signal,
+              stdio: ["pipe", "pipe", "ignore"],
+            });
+            exits.push(once(child, "exit"));
+            return child;
+          },
+        },
+      }),
+  });
 
   before(async () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -64,7 +86,9 @@ describe("the request Claude Code sends", () => {
     process.env.CLAUDE_CONFIG_DIR = configDir;
   });
 
-  after(() => {
+  after(async () => {
+    // A turn's events end before its Claude Code does, which writes to configDir until it exits.
+    await Promise.all(exits);
     process.env = originalEnv;
     server.closeAllConnections();
     server.close();
@@ -73,7 +97,7 @@ describe("the request Claude Code sends", () => {
 
   async function requestFor(systemPrompt: Options["systemPrompt"]): Promise<MessageCreateParams> {
     requests.length = 0;
-    const events = createBridgeRuntime().turn({
+    const events = runtime.turn({
       ephemeral: true,
       model: "claude-opus-5-6",
       messages: [{ role: "user", content: "hello" }],
