@@ -45,7 +45,7 @@ pi -e ./packages/pi-doppelclaude/dist/index.js
 
 ## Pi Roam
 
-[`roam-doppelclaude`](packages/roam-doppelclaude/README.md) is a [Pi Roam](https://pi.dev/roam) plugin that adds the same Claude models to Pi's browser-based server, through the Claude Code installed on that server. Install it with `pi-roam plugin install npm:roam-doppelclaude`; its README covers setup. Pi Roam needs none of the prompt replacements below.
+[`roam-doppelclaude`](packages/roam-doppelclaude/README.md) is a [Pi Roam](https://pi.dev/roam) plugin that adds the same Claude models to Pi's browser-based server, through the Claude Code installed on that server. Its README covers setup, including Roam builds from the pi.dev installer, where `pi-roam plugin install npm:roam-doppelclaude` fails. Pi Roam needs none of the prompt replacements below.
 
 ## Read this part
 

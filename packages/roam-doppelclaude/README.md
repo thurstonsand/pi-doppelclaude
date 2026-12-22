@@ -20,6 +20,15 @@ pi-roam plugin install npm:roam-doppelclaude
 
 Roam checks npm for updates daily and offers them on its Plugins page. Restart Roam after an update, because it keeps the bridge it loaded until the server stops.
 
+If you installed Roam with the pi.dev installer, that command fails with "npm isn't available to this Pi", because those builds include no npm. Install the package with your own npm, then give Roam its folder:
+
+```sh
+npm install --prefix ~/.pi/roam-plugins roam-doppelclaude
+pi-roam plugin install ~/.pi/roam-plugins/node_modules/roam-doppelclaude
+```
+
+Keep the folder in place. To update, run `npm install --prefix ~/.pi/roam-plugins roam-doppelclaude@latest`, then restart Roam with `pi-roam restart`.
+
 **Claude Code** then appears among Pi's model providers, and its models in every model picker. There is nothing to sign in to.
 
 Everyone who may use that provider spends your Claude subscription.
