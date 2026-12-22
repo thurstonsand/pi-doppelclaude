@@ -1,15 +1,6 @@
 import type { BetaInputTransformation } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { AssistantMessage, AssistantMessageDiagnostic } from "@earendil-works/pi-ai";
-import type {
-  CustomEntry,
-  EntryRenderOptions,
-  SessionEntry,
-  Theme,
-} from "@earendil-works/pi-coding-agent";
-import { Box, type Component, Text } from "@earendil-works/pi-tui";
-import { PROVIDER_ID } from "./models.js";
-
-export const THINKING_DROP_CUSTOM_TYPE = "pi-doppelclaude.thinking_dropped";
+import { PROVIDER_API } from "./models.js";
 
 // The diagnostic pi's own Anthropic adapter writes, so pi's session view and its own notice read
 // ours the same way.
@@ -49,52 +40,23 @@ function droppedThinking(message: AssistantMessage): ThinkingDropEntryData | und
 }
 
 /**
- * What to tell the user about thinking the API dropped from the request behind the assistant
- * message `messageEntryId`, or nothing. The API reports a dropped block again on every later
- * request that replays it, so only a count above the previous reply's is news.
- *
- * pi has its own notice for this diagnostic behind `notices.reasoningDrops`, off by default. Once
- * the user has set it either way pi's answer stands; until then doppelclaude tells them itself.
+ * Thinking the API dropped from the request behind `message` that the user has not been told of.
+ * The API reports a dropped block again on every later request that replays it, so only a count
+ * above the reply before it, `previous`, is news.
  */
-export function thinkingDropNotice(
-  branch: SessionEntry[],
-  messageEntryId: string,
-  reasoningDrops: boolean | undefined,
+export function newlyDroppedThinking(
+  message: AssistantMessage,
+  previous: AssistantMessage | undefined,
 ): ThinkingDropEntryData | undefined {
-  if (reasoningDrops !== undefined) return undefined;
-  const index = branch.findIndex((entry) => entry.id === messageEntryId);
-  const entry = branch[index];
-  if (entry?.type !== "message" || entry.message.role !== "assistant") return undefined;
-  if (entry.message.provider !== PROVIDER_ID) return undefined;
-  const dropped = droppedThinking(entry.message);
-  if (!dropped) return undefined;
-  for (let i = index - 1; i >= 0; i--) {
-    const earlier = branch[i];
-    if (earlier.type === "message" && earlier.message.role === "assistant") {
-      const previous = droppedThinking(earlier.message);
-      return previous && dropped.count <= previous.count ? undefined : dropped;
-    }
-  }
-  return dropped;
+  if (message.api !== PROVIDER_API) return undefined;
+  const dropped = droppedThinking(message);
+  const reported = previous && droppedThinking(previous);
+  return dropped && dropped.count > (reported?.count ?? 0) ? dropped : undefined;
 }
 
-export function renderThinkingDropEntry(
-  entry: CustomEntry<ThinkingDropEntryData>,
-  options: EntryRenderOptions & { outputPad: number },
-  theme: Theme,
-): Component | undefined {
-  const data = entry.data;
-  if (!data) return undefined;
+export function thinkingDropText(data: ThinkingDropEntryData): string {
   const blocks =
     data.count === 1 ? "1 earlier thinking block" : `${data.count} earlier thinking blocks`;
   const reasons = data.reasons.length ? ` (${data.reasons.join(", ")})` : "";
-  const box = new Box(options.outputPad, 1, (text) => theme.bg("customMessageBg", text));
-  box.addChild(
-    new Text(
-      theme.fg("warning", `⚠ Claude's API dropped ${blocks} before this reply${reasons}`),
-      0,
-      0,
-    ),
-  );
-  return box;
+  return `Claude's API dropped ${blocks} before this reply${reasons}`;
 }

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Query } from "@anthropic-ai/claude-agent-sdk";
 import type { Api, Model } from "@earendil-works/pi-ai";
-import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { Doppel } from "doppelclaude/doppel";
 import { createPiBridgeRuntime as createBridgeRuntime } from "pi-doppelclaude/pi-runtime";
 import { beginProjectedCommand } from "./lib/native-response.js";
@@ -67,7 +66,7 @@ function startedRuntime(warnings: string[], entries: unknown[] = []) {
     },
   });
   runtime.setHost({
-    ui: { notify: (message: string) => warnings.push(message) } as unknown as ExtensionUIContext,
+    notify: (message) => warnings.push(message),
     appendEntry: (customType, data) => entries.push({ customType, data }),
     savedContext: () => null,
     saveContext() {},

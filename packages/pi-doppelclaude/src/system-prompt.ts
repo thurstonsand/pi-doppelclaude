@@ -88,7 +88,7 @@ export type ClaudeSystemPrompt =
  *  the section that owns it instead of matching the rendered text. */
 export function rewritePiSystemPrompt(
   message: SystemMessage,
-  replacements: SystemPromptReplacements,
+  replacements: SystemPromptReplacements | undefined,
 ): string {
   // Pi builds `tools`, `rules`, and `docs` only alongside its own preamble, so a prompt without
   // them — a preamble set in settings, a forced prompt, or a call that never went through pi's
@@ -105,9 +105,13 @@ export function rewritePiSystemPrompt(
       `doppelclaude: pi built its default system prompt with a preamble the rewrite does not recognise, so this pi version reworded it; update PI_IDENTITY_PROMPT in system-prompt.ts to match`,
     );
   }
-  const rewritten = piBuilt
-    ? getSystemMessageText({ ...message, sections: replacePiSections(sections, replacements) })
-    : getSystemMessageText(message);
+  if (piBuilt && !replacements) {
+    throw new Error("doppelclaude: system prompt replacements are required");
+  }
+  const rewritten =
+    piBuilt && replacements
+      ? getSystemMessageText({ ...message, sections: replacePiSections(sections, replacements) })
+      : getSystemMessageText(message);
 
   // Sections are not the only place pi's wording can ride in. `content` carries the whole flat
   // prompt of a session recorded before pi 0.87, and an extension that forces a prompt built
@@ -126,9 +130,6 @@ export function buildClaudeSystemPrompt(
   replacements: SystemPromptReplacements | undefined,
 ): ClaudeSystemPrompt {
   if (mode === "claude-code") return { type: "preset", preset: "claude_code" };
-  if (!replacements) {
-    throw new Error("doppelclaude: system prompt replacements are required");
-  }
 
   const rewrittenPiPrompt = piSystemMessage
     ? rewritePiSystemPrompt(piSystemMessage, replacements)

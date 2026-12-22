@@ -6,7 +6,7 @@ import type {
   SDKModelRefusalNoFallbackMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { Api, Model } from "@earendil-works/pi-ai";
-import type { CustomEntry, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
+import type { CustomEntry, Theme } from "@earendil-works/pi-coding-agent";
 import { Doppel } from "doppelclaude/doppel";
 import {
   REFUSAL_CUSTOM_TYPE,
@@ -153,7 +153,7 @@ describe("Claude refusal entries", () => {
     const entries: { customType: string; data: RefusalEntryData }[] = [];
     const runtime = createBridgeRuntime({ providerSettings: { systemPromptMode: "claude-code" } });
     runtime.setHost({
-      ui: { notify: (message: string) => warnings.push(message) } as unknown as ExtensionUIContext,
+      notify: (message) => warnings.push(message),
       appendEntry: (customType, data) => entries.push({ customType, data }),
       savedContext: () => null,
       saveContext() {},

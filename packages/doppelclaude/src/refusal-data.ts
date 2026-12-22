@@ -19,6 +19,13 @@ export interface RefusalEntryData {
   requestId: string | null;
 }
 
+export function refusalHeadline(data: RefusalEntryData): string {
+  const category = data.category ? ` (${data.category})` : "";
+  return data.servedModel
+    ? `${data.requestedModel} refused${category} — rerouted to ${data.servedModel} for the rest of this conversation`
+    : `${data.requestedModel} refused${category} — no reply was generated`;
+}
+
 export function refusalEntryData(
   message: SDKModelRefusalFallbackMessage | SDKModelRefusalNoFallbackMessage,
 ): RefusalEntryData {

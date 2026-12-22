@@ -6,7 +6,6 @@ import type {
   SimpleStreamOptions,
   TranscriptContext,
 } from "@earendil-works/pi-ai";
-import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { createBridgeRuntime } from "doppelclaude/bridge-runtime";
 import type { CarriedContext } from "doppelclaude/carried-context";
 import { debug } from "doppelclaude/debug";
@@ -30,7 +29,7 @@ export interface PiBridgeRuntimeDependencies {
 }
 
 export interface BridgeHost {
-  ui: ExtensionUIContext;
+  notify(message: string, level: "info" | "warning" | "error"): void;
   appendEntry(customType: string, data: RefusalEntryData): void;
   /** The context saved on the hosting session's current branch. */
   savedContext(): CarriedContext | null;
@@ -47,7 +46,7 @@ export function createPiBridgeRuntime(dependencies: PiBridgeRuntimeDependencies)
     queryFactory: dependencies.queryFactory,
     sessionStore: dependencies.sessionStore,
     allowExtraUsage: dependencies.providerSettings.allowExtraUsage,
-    notify: (message, level) => host?.ui.notify(message, level),
+    notify: (message, level) => host?.notify(message, level),
     refusal: (customType, data) => host?.appendEntry(customType, data),
     loadHostContext: () => host?.savedContext() ?? null,
     saveHostContext: (context) => host?.saveContext(context),
@@ -57,7 +56,7 @@ export function createPiBridgeRuntime(dependencies: PiBridgeRuntimeDependencies)
       const warning = loginExpiryWarning(expiresAt, Date.now());
       if (!warning) return;
       loginExpiryWarned = true;
-      host.ui.notify(warning, "warning");
+      host.notify(warning, "warning");
     },
     observeCommandUsage: (usage) => {
       const model = models.get(usage.requestedModel);
@@ -79,13 +78,16 @@ export function createPiBridgeRuntime(dependencies: PiBridgeRuntimeDependencies)
     const turnTools = resolveMcpTools(transcript.tools, options?.toolChoice);
     const nativeMessages = convertPiMessages(transcript.messages, turnTools.customToolNameToSdk)
       .anthropicMessages as import("@anthropic-ai/sdk/resources/messages/messages").MessageParam[];
-    const persistent = Boolean(options?.sessionId);
+    // A request that asks for no cache is a one-off, whatever conversation it names: pi's compaction
+    // summaries carry their conversation's session id, sometimes two at once, and must not run on
+    // the live query it is about to replace.
+    const conversationKey = options?.cacheRetention === "none" ? undefined : options?.sessionId;
     const plan = planTurn({
       model,
       piSystemMessage: transcript.systemMessage,
       options,
       providerSettings: dependencies.providerSettings,
-      oneShot: !persistent,
+      oneShot: !conversationKey,
     });
     const {
       cwd,
@@ -97,8 +99,8 @@ export function createPiBridgeRuntime(dependencies: PiBridgeRuntimeDependencies)
     } = plan.queryOptions;
     const hookAbort = new AbortController();
     const request: RuntimeRequest = {
-      conversationKey: options?.sessionId,
-      ephemeral: !options?.sessionId,
+      conversationKey,
+      ephemeral: !conversationKey,
       model: model.id,
       sdkModel,
       messages: nativeMessages,

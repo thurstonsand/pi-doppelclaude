@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Query, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { Api, AssistantMessageEventStream, Model } from "@earendil-works/pi-ai";
-import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import {
   type BridgeExecutionObservation,
   createBridgeRuntime as createCoreBridgeRuntime,
@@ -177,7 +176,7 @@ describe("provider SDK result errors", () => {
     const notifications: string[] = [];
     const failure = "Failed to authenticate. API Error: 401 OAuth access token has been revoked.";
     runtime.setHost({
-      ui: { notify: (text: string) => notifications.push(text) } as unknown as ExtensionUIContext,
+      notify: (text) => notifications.push(text),
       appendEntry() {},
       savedContext: () => null,
       saveContext() {},

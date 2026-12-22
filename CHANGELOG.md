@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Compaction is now pi's own.** Pi writes the summary through Doppelclaude like any other request, instead of Doppelclaude running its own copy of pi's compaction. Summaries still run in a separate Claude Code process and keep the read and modified file lists, and `allowExtraUsage` now covers them.
+
 ## [0.15.4] - 2026-12-21
 
 ### Changed

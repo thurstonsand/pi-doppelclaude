@@ -1,5 +1,3 @@
-import { join } from "node:path";
-import { getAgentDir, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 
@@ -36,10 +34,6 @@ const BRIDGE_FILE_SETTINGS_SCHEMA = Type.Object({
   debug: Type.Optional(DEBUG_SETTINGS_SCHEMA),
 });
 
-const ROOT_SETTINGS_SCHEMA = Type.Object({
-  doppelclaude: Type.Optional(BRIDGE_FILE_SETTINGS_SCHEMA),
-});
-
 export type SystemPromptReplacements = Static<typeof SYSTEM_PROMPT_REPLACEMENTS_SCHEMA>;
 export interface ProviderSettings {
   systemPromptMode: "claude-code" | "pi" | "append";
@@ -48,7 +42,7 @@ export interface ProviderSettings {
   oauthTokenCommand?: string;
   allowExtraUsage?: boolean;
 }
-type BridgeFileSettings = Static<typeof BRIDGE_FILE_SETTINGS_SCHEMA>;
+export type BridgeFileSettings = Static<typeof BRIDGE_FILE_SETTINGS_SCHEMA>;
 
 export interface BridgeSettings {
   provider: ProviderSettings;
@@ -58,34 +52,19 @@ export interface BridgeSettings {
   };
 }
 
-interface LoadSettingsOptions {
-  agentDir?: string;
-  env?: NodeJS.ProcessEnv;
-}
-
-function formatTypeBoxError(value: unknown, path: string): string {
-  const firstError = Value.Errors(ROOT_SETTINGS_SCHEMA, value)[0];
-  if (!firstError) return `doppelclaude: invalid settings in ${path}`;
-  return `doppelclaude: invalid settings in ${path}: ${firstError.instancePath || "/"} ${firstError.message}`;
-}
-
-function parseScopedSettings(value: unknown, path: string): BridgeFileSettings {
-  if (!Value.Check(ROOT_SETTINGS_SCHEMA, value)) {
-    throw new Error(formatTypeBoxError(value, path));
-  }
-  return (value as Static<typeof ROOT_SETTINGS_SCHEMA>).doppelclaude ?? {};
-}
-
-function validateSettings(settings: BridgeFileSettings): void {
-  const systemPromptMode = settings.provider?.systemPromptMode ?? "pi";
-  if (systemPromptMode !== "claude-code" && !settings.provider?.systemPromptReplacements) {
+/** Checks the `doppelclaude` settings block, whichever file it came from. */
+export function parseBridgeFileSettings(value: unknown, path: string): BridgeFileSettings {
+  if (value === undefined) return {};
+  if (!Value.Check(BRIDGE_FILE_SETTINGS_SCHEMA, value)) {
+    const error = Value.Errors(BRIDGE_FILE_SETTINGS_SCHEMA, value)[0];
     throw new Error(
-      `doppelclaude: doppelclaude.provider.systemPromptMode="${systemPromptMode}" requires doppelclaude.provider.systemPromptReplacements with identity, toolNameNote, and documentation`,
+      `doppelclaude: invalid settings in ${path}${error ? `: ${error.instancePath || "/"} ${error.message}` : ""}`,
     );
   }
-  if (settings.debug?.logPath !== undefined && !settings.debug.logPath.trim()) {
+  if (value.debug?.logPath !== undefined && !value.debug.logPath.trim()) {
     throw new Error("doppelclaude: doppelclaude.debug.logPath must not be blank");
   }
+  return value;
 }
 
 function debugEnabledFromEnvironment(value: string | undefined): boolean | undefined {
@@ -95,22 +74,12 @@ function debugEnabledFromEnvironment(value: string | undefined): boolean | undef
   throw new Error('doppelclaude: DOPPELCLAUDE_DEBUG must be "1" or "0"');
 }
 
-export function loadBridgeSettings(cwd: string, options: LoadSettingsOptions = {}): BridgeSettings {
-  const agentDir = options.agentDir ?? getAgentDir();
-  const env = options.env ?? process.env;
-  const globalSettingsPath = join(agentDir, "settings.json");
-  const manager = SettingsManager.create(cwd, agentDir);
-  const loadError = manager.drainErrors().find((error) => error.scope === "global");
-  if (loadError) {
-    throw new Error(
-      `doppelclaude: failed to load global Pi settings from ${globalSettingsPath}: ${loadError.error.message}`,
-      { cause: loadError.error },
-    );
-  }
-
-  const settings = parseScopedSettings(manager.getGlobalSettings(), globalSettingsPath);
-  validateSettings(settings);
-
+/** Defaults and environment overrides over a file's settings. */
+export function resolveBridgeSettings(
+  settings: BridgeFileSettings,
+  env: NodeJS.ProcessEnv,
+  defaultLogPath: string,
+): BridgeSettings {
   return {
     provider: {
       ...settings.provider,
@@ -119,10 +88,7 @@ export function loadBridgeSettings(cwd: string, options: LoadSettingsOptions = {
     debug: {
       enabled:
         debugEnabledFromEnvironment(env.DOPPELCLAUDE_DEBUG) ?? settings.debug?.enabled ?? false,
-      logPath:
-        env.DOPPELCLAUDE_DEBUG_PATH ||
-        settings.debug?.logPath ||
-        join(agentDir, "doppelclaude.log"),
+      logPath: env.DOPPELCLAUDE_DEBUG_PATH || settings.debug?.logPath || defaultLogPath,
     },
   };
 }

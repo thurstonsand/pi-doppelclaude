@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Regression: real auto-threshold compaction exercises the bridge takeover.
+// Regression: real auto-threshold compaction summarizes beside the live conversation.
 //
 // Unlike the manual /compact tests, this goes through pi's pre-prompt
 // AgentSession._checkCompaction() path and observes threshold compaction events.
@@ -168,18 +168,10 @@ try {
   );
 
   const debugLog = readFileSync(DEBUG_LOG, "utf8");
+  const oneOffSummaries = [...debugLog.matchAll(/opened for a keyless call/g)].length;
   assert(
-    /session_before_compact: takeover/.test(debugLog),
-    "debug log missing compact takeover marker",
-  );
-  assert(
-    /session_before_compact: takeover complete summaryLen=/.test(debugLog),
-    "debug log missing compact takeover completion marker",
-  );
-  const compactSpawns = [...debugLog.matchAll(/compact summary: spawn/g)].length;
-  assert(
-    compactSpawns >= 2,
-    `expected at least 2 isolated compact summary spawns, got ${compactSpawns}`,
+    oneOffSummaries >= 2,
+    `expected each split-turn summary on a doppel of its own, got ${oneOffSummaries}`,
   );
   assert(
     !/currentPiStream overwritten/.test(debugLog),

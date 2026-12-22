@@ -83,7 +83,7 @@ Configuration lives under the `doppelclaude` key in pi's global settings at `~/.
 - `systemPromptMode` — `"claude-code"` sends only Claude Code's preset (not recommended), `"pi"` sends only the rewritten pi prompt, `"append"` sends Claude Code's preset with the rewritten pi prompt appended. Default `"pi"`.
 - `systemPromptReplacements` — the prose that makes your prompt yours. Required in `"pi"` and `"append"` modes. See [System prompt](#system-prompt).
 - `pathToClaudeCodeExecutable` — path to the `claude` binary. Use only when the SDK's binaries can't run on your filesystem for whatever reason.
-- `allowExtraUsage` — when Claude Code reports a turn billed to Extra Usage instead of your plan limits, the turn fails and the conversation stops before Claude Code sends another request. `true` keeps going on Extra Usage. Pi's compaction summary is a single request and is not guarded.
+- `allowExtraUsage` — when Claude Code reports a turn billed to Extra Usage instead of your plan limits, the turn fails and the conversation stops before Claude Code sends another request. `true` keeps going on Extra Usage.
 - `debug.enabled` / `debug.logPath` — see [Debugging](#debugging).
 
 In `"pi"` mode, Claude Code ignores its own settings files — no `~/.claude/settings.json`, no `CLAUDE.md`. pi's `AGENTS.md` and skills are then the only project instructions in play, which is the point of the mode. The other two modes leave Claude Code's settings at its defaults.

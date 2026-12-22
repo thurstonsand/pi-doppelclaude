@@ -168,7 +168,7 @@ async function openHostConversation(harness: ReturnType<typeof makeHarness>) {
   harness.runtime.test.setHostSession({ sessionId: HOST_CC_SESSION, cursor: 1 });
 }
 
-/** The two callers that are not the host: pi's keyless auxiliary calls, and another pi session. */
+/** The callers that must stay off the host's query. */
 const foreignCallers = [
   {
     label: "a keyless auxiliary call",
@@ -180,6 +180,12 @@ const foreignCallers = [
     label: "a foreign session",
     options: { sessionId: FOREIGN_SESSION } as SimpleStreamOptions,
     messages: secondTurn,
+  },
+  // pi's compaction names the conversation it summarizes and asks for no cache.
+  {
+    label: "a compaction summary of the host's own session",
+    options: { sessionId: HOST_SESSION, cacheRetention: "none" } as SimpleStreamOptions,
+    messages: [{ role: "user", content: "Summarize this conversation." }],
   },
 ];
 

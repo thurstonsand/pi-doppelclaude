@@ -92,14 +92,8 @@ describe("extension activation ownership", () => {
     assert.strictEqual(borrower.providers[0], root.providers[0]);
     assert.strictEqual(borrower.providers[0].streamSimple, root.providers[0].streamSimple);
 
-    // The creating activation wires runtime lifecycle + compaction; the borrower wires only compaction.
     for (const event of MUTATING_EVENTS)
       assert.ok(root.handlers.has(event), `root missing ${event}`);
-    assert.ok(root.handlers.has("session_before_compact"));
-    assert.ok(
-      borrower.handlers.has("session_before_compact"),
-      "borrower must still run compaction",
-    );
     for (const event of MUTATING_EVENTS)
       assert.ok(!borrower.handlers.has(event), `borrower must not wire ${event}`);
   });

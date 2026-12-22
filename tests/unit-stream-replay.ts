@@ -23,7 +23,7 @@ import { Doppel } from "doppelclaude/doppel";
 import { isCcRejectedToolName } from "doppelclaude/tool-names";
 import { projectCatalogModels } from "pi-doppelclaude/models";
 import { createPiBridgeRuntime as createBridgeRuntime } from "pi-doppelclaude/pi-runtime";
-import { thinkingDropNotice } from "pi-doppelclaude/thinking-drop";
+import { thinkingDropNotice } from "pi-doppelclaude/thinking-drop-entry";
 import { beginProjectedCommand } from "./lib/native-response.js";
 
 // `cost` matters: a recorded stream carries real usage, so consumeQuery reaches

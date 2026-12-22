@@ -13,7 +13,6 @@ import {
   normalizeContext,
   type Message as PiMessage,
 } from "@earendil-works/pi-ai";
-import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { PushQueue } from "doppelclaude/query-state";
 import { projectCatalogModels } from "pi-doppelclaude/models";
 import { createPiBridgeRuntime } from "pi-doppelclaude/pi-runtime";
@@ -88,7 +87,7 @@ function makeHarness(credentialExpiresAt: () => string | undefined) {
   });
   const startSession = () =>
     runtime.setHost({
-      ui: { notify: (message: string) => warnings.push(message) } as unknown as ExtensionUIContext,
+      notify: (message) => warnings.push(message),
       appendEntry() {},
       savedContext: () => null,
       saveContext() {},

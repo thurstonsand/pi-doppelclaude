@@ -1,13 +1,6 @@
 import type { CustomEntry, EntryRenderOptions, Theme } from "@earendil-works/pi-coding-agent";
 import { Box, type Component, Text } from "@earendil-works/pi-tui";
-import type { RefusalEntryData } from "doppelclaude/refusal-data";
-
-function headline(data: RefusalEntryData): string {
-  const category = data.category ? ` (${data.category})` : "";
-  return data.servedModel
-    ? `${data.requestedModel} refused${category} — rerouted to ${data.servedModel} for the rest of this conversation`
-    : `${data.requestedModel} refused${category} — no reply was generated`;
-}
+import { type RefusalEntryData, refusalHeadline } from "doppelclaude/refusal-data";
 
 export function renderRefusalEntry(
   entry: CustomEntry<RefusalEntryData>,
@@ -24,15 +17,15 @@ export function renderRefusalEntry(
     const key = options.keyText("app.tools.expand");
     line(
       key
-        ? theme.fg("warning", `⚠ ${headline(data)} (`) +
+        ? theme.fg("warning", `⚠ ${refusalHeadline(data)} (`) +
             theme.fg("dim", key) +
             theme.fg("warning", " to expand)")
-        : theme.fg("warning", `⚠ ${headline(data)} (expand key unbound)`),
+        : theme.fg("warning", `⚠ ${refusalHeadline(data)} (expand key unbound)`),
     );
     return box;
   }
 
-  line(theme.fg("warning", `⚠ ${headline(data)}`));
+  line(theme.fg("warning", `⚠ ${refusalHeadline(data)}`));
   if (data.explanation) line(theme.fg("customMessageText", data.explanation));
   // Claude Code's own banner, kept verbatim but subordinated: it names models by display
   // name and offers Claude Code slash commands that do not exist here.
