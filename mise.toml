@@ -99,7 +99,8 @@ run = [
 
 [tasks.typecheck]
 description = "Type-check TypeScript"
-run = "mise run build && tsc -p packages/roam-doppelclaude && tsc --noEmit"
+depends = ["build"]
+run = "tsc -p packages/roam-doppelclaude && tsc --noEmit"
 
 [tasks.test]
 description = "Run the full test suite (hits live APIs)"
@@ -107,7 +108,8 @@ run = "set -a && [ -f .env.test ] && . ./.env.test; set +a && mise run test:unit
 
 [tasks."test:unit"]
 description = "Run the offline unit tests"
-run = "mise run build && node --import tsx --test tests/unit-*.ts"
+depends = ["build"]
+run = "node --import tsx --test tests/unit-*.ts"
 
 [tasks."test:usage"]
 description = "On-demand subscription-usage diagnostic (rate-limited endpoint)"
