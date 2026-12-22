@@ -383,6 +383,23 @@ describe("dead query retry", () => {
     assert.equal(turn.events.at(-1)?.type, "error");
   });
 
+  it("stops a tool-result continuation through that request's own signal", async () => {
+    const { runtime, spawned } = makeHarness([
+      { stayOpen: true, messages: toolCallEvents(), hangOnInterrupt: true },
+    ]);
+    const call = new AbortController();
+    await record(stream(runtime, prompt, { signal: call.signal }, [bashTool])).done;
+    const answer = new AbortController();
+    const continuation = record(stream(runtime, toolTurn, { signal: answer.signal }, [bashTool]));
+    answer.abort();
+    spawned[0].fail(QUERY_CLOSED);
+    await continuation.done;
+
+    assert.equal(spawned.length, 1, "a stopped continuation was respawned");
+    const last = continuation.events.at(-1);
+    assert.equal(last?.type === "error" && last.reason, "aborted");
+  });
+
   it("never replays a turn whose output already reached pi", async () => {
     const { runtime, spawned } = makeHarness([
       { messages: textEvents("half an answer"), throwAfterMessages: QUERY_CLOSED },

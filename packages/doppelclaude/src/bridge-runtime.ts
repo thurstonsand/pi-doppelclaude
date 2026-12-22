@@ -1200,6 +1200,8 @@ export function createBridgeRuntime(dependencies: BridgeRuntimeDependencies = {}
       resultCtx.activeModel = model;
       resultCtx.resetTurnState(model, native);
       claimCurrentResponse(resultCtx.currentResponse, "tool-result", resultCtx);
+      // A caller may give each request its own signal, so this one replaces the last request's.
+      attachAbortTo(resultCtx);
       resultCtx.observeCommandUsage = dependencies.observeCommandUsage;
       resultCtx.latestCursor = nativeCursor;
       debug(
