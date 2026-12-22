@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-22
+
 ### Added
 
 - **Claude models in Pi Roam** — `packages/roam-doppelclaude` is a [Pi Roam](https://pi.dev/roam) plugin that adds Claude Code as a model provider, on the same bridge as pi's TUI. It is not on npm; its README covers installing it from a checkout.
