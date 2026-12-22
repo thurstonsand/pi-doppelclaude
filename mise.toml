@@ -55,6 +55,10 @@ run = [
     "git diff --exit-code package-lock.json",
 ]
 
+[tasks."lint:roam"]
+description = "Check the Pi Roam plugin against Roam's plugin rules"
+run = "pi-roam plugin check packages/roam-doppelclaude"
+
 [tasks."lint:release"]
 description = "Check the changelog's headings and that its newest release matches every package.json"
 run = "node scripts/check-release.mjs"

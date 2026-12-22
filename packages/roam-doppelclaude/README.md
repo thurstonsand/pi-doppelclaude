@@ -12,14 +12,13 @@ Claude Code must be installed and signed in for the user that runs Pi Roam:
 claude auth login
 ```
 
-Then add the plugin from a checkout. It is not on npm yet:
+Then add the plugin:
 
 ```sh
-git clone https://github.com/thurstonsand/pi-doppelclaude && cd pi-doppelclaude
-mise trust && mise run bootstrap && mise run build
-pi-roam plugin install "$PWD/packages/roam-doppelclaude"
-pi-roam restart
+pi-roam plugin install npm:roam-doppelclaude
 ```
+
+Roam checks npm for updates daily and offers them on its Plugins page. Restart Roam after an update, because it keeps the bridge it loaded until the server stops.
 
 **Claude Code** then appears among Pi's model providers, and its models in every model picker. There is nothing to sign in to.
 

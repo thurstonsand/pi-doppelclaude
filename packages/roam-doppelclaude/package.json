@@ -1,7 +1,6 @@
 {
   "name": "roam-doppelclaude",
   "version": "0.16.0",
-  "private": true,
   "description": "Pi Roam plugin that runs your Claude Code subscription as Pi Roam models via the Claude Agent SDK.",
   "keywords": [
     "pi-roam",
@@ -13,7 +12,8 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thurstonsand/pi-doppelclaude.git"
+    "url": "git+https://github.com/thurstonsand/pi-doppelclaude.git",
+    "directory": "packages/roam-doppelclaude"
   },
   "type": "module",
   "engines": {

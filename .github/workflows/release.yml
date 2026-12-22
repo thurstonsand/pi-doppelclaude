@@ -68,9 +68,11 @@ jobs:
           npm pack --dry-run --workspace doppelclaude
           npm pack --dry-run --workspace pi-doppelclaude
           npm pack --dry-run --workspace http-doppelclaude
+          npm pack --dry-run --workspace roam-doppelclaude
 
       - name: Publish core first, then frontends
         run: |
           npm publish --workspace doppelclaude --access public --tag latest
           npm publish --workspace pi-doppelclaude --access public --tag latest
           npm publish --workspace http-doppelclaude --access public --tag latest
+          npm publish --workspace roam-doppelclaude --access public --tag latest
