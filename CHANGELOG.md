@@ -8,6 +8,8 @@
 
 ### Changed
 
+- Upgrade to **Agent SDK 0.3.355** (Claude Code 2.1.355). With Pi 1.11.0's catalog, Doppelclaude can offer Opus 5.6 and Sonnet 5.6 when Claude Code reports access. Claude Code also fixes a fluctuating prompt hint that caused cache misses after restart.
+- The HTTP container image updates its Anthropic client to `@anthropic-ai/sdk` 1.23.0 and refreshes the digest of its Node 26.15.1 base image.
 - **Compaction is now pi's own.** Pi writes the summary through Doppelclaude like any other request, instead of Doppelclaude running its own copy of pi's compaction. Summaries still run in a separate Claude Code process, and `allowExtraUsage` now covers them. They still carry the read and modified file lists forward, except that a session's first compaction after upgrading drops the lists from compactions older versions made.
 - **Claude Code no longer describes its own machine and date to Claude** when the prompt is pi's or an HTTP client's. Recent versions add that note after the first message, and it named the wrong machine whenever tools ran elsewhere, as they can in Pi Roam. Existing conversations keep theirs, so their cache and thinking survive. The `append` and `claude-code` prompt modes are unchanged. Needs Claude Code 2.1.353 or newer.
 - **Dropped thinking is reported once.** Resuming a session no longer repeats the warning for thinking an earlier reply already reported. A compaction starts the count again.
