@@ -5,6 +5,7 @@
 ### Changed
 
 - **Compaction is now pi's own.** Pi writes the summary through Doppelclaude like any other request, instead of Doppelclaude running its own copy of pi's compaction. Summaries still run in a separate Claude Code process and keep the read and modified file lists, and `allowExtraUsage` now covers them.
+- **Dropped thinking is reported once.** Resuming a session no longer repeats the warning for thinking an earlier reply already reported. A compaction starts the count again.
 
 ### Fixed
 

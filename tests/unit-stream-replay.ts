@@ -260,12 +260,21 @@ describe("replaying a recorded turn the API dropped thinking from", () => {
       }
     });
 
-    it("stays quiet when the previous reply already reported as many drops", async () => {
+    it("stays quiet when an earlier reply already reported as many drops", async () => {
       const message = finalMessage((await replay("thinking-dropped")).events);
-      const branch = [entry("before", message), entry("reply", message)];
-      assert.equal(thinkingDropNotice(branch, "reply", undefined), undefined);
-      const afterQuiet = [entry("before", quiet(message)), entry("reply", message)];
-      assert.ok(thinkingDropNotice(afterQuiet, "reply", undefined));
+      const quietReply = entry("quiet", quiet(message));
+      const reply = entry("reply", message);
+      // A rebuild after a quiet reply sends the dropped block again, and the API reports it again.
+      const rebuilt = [entry("before", message), quietReply, reply];
+      assert.equal(thinkingDropNotice(rebuilt, "reply", undefined), undefined);
+      assert.ok(thinkingDropNotice([quietReply, reply], "reply", undefined));
+      const compaction = {
+        ...reply,
+        type: "compaction",
+        id: "compaction",
+      } as unknown as SessionEntry;
+      const compacted = [entry("before", message), compaction, reply];
+      assert.ok(thinkingDropNotice(compacted, "reply", undefined));
     });
   });
 });

@@ -41,17 +41,18 @@ function droppedThinking(message: AssistantMessage): ThinkingDropEntryData | und
 
 /**
  * Thinking the API dropped from the request behind `message` that the user has not been told of.
- * The API reports a dropped block again on every later request that replays it, so only a count
- * above the reply before it, `previous`, is news.
+ * Claude Code leaves a dropped block out of its later requests, but a rebuild sends it again and
+ * the API reports it again, so only a count above every `earlier` reply's is news.
  */
 export function newlyDroppedThinking(
   message: AssistantMessage,
-  previous: AssistantMessage | undefined,
+  earlier: readonly AssistantMessage[],
 ): ThinkingDropEntryData | undefined {
   if (message.api !== PROVIDER_API) return undefined;
   const dropped = droppedThinking(message);
-  const reported = previous && droppedThinking(previous);
-  return dropped && dropped.count > (reported?.count ?? 0) ? dropped : undefined;
+  if (!dropped) return undefined;
+  const reported = earlier.map((reply) => droppedThinking(reply)?.count ?? 0);
+  return dropped.count > Math.max(0, ...reported) ? dropped : undefined;
 }
 
 export function thinkingDropText(data: ThinkingDropEntryData): string {

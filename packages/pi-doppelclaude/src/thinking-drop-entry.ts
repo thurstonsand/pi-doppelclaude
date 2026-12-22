@@ -36,11 +36,11 @@ export function thinkingDropNotice(
   const index = branch.findIndex((entry) => entry.id === messageEntryId);
   const message = assistantMessage(branch[index]);
   if (!message) return undefined;
-  const previous = branch
-    .slice(0, index)
-    .reverse()
-    .find((entry) => assistantMessage(entry));
-  return newlyDroppedThinking(message, assistantMessage(previous));
+  // A compaction changes what the kept thinking was bound to, so what it drops is news.
+  const before = branch.slice(0, index);
+  const compacted = before.map((entry) => entry.type).lastIndexOf("compaction");
+  const earlier = before.slice(compacted + 1).flatMap((entry) => assistantMessage(entry) ?? []);
+  return newlyDroppedThinking(message, earlier);
 }
 
 export function renderThinkingDropEntry(
