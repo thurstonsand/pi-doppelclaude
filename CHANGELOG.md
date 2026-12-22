@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-22
+
 ### Added
 
 - **The Pi Roam plugin is on npm.** Install it with `pi-roam plugin install npm:roam-doppelclaude` instead of from a checkout, and remove the old folder source from Roam. Its version matches `pi-doppelclaude`.
