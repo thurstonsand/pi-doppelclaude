@@ -238,6 +238,14 @@ function outputCeilingEnv(ceiling: number): Record<string, string> {
   return { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(ceiling) };
 }
 
+/** A caller that supplies the whole prompt describes its own environment, and may run tools on
+ *  another machine than Claude Code's. Claude Code's preset leaves that description, folder
+ *  included, to the note these turn off, so preset prompts keep it. */
+const CALLER_PROMPT_ENV = {
+  CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO: "1",
+  CLAUDE_CODE_DISABLE_CURRENT_DATE: "1",
+};
+
 export function createBridgeRuntime(dependencies: BridgeRuntimeDependencies = {}) {
   const queryFactory = dependencies.queryFactory ?? query;
 
@@ -1129,6 +1137,8 @@ export function createBridgeRuntime(dependencies: BridgeRuntimeDependencies = {}
         ...(request.effort ? { effort: request.effort } : {}),
         ...makeCliDebugOptions(persistent ? "provider" : "provider-child"),
       };
+      if (typeof request.systemPrompt === "string")
+        queryOptions.env = { ...queryOptions.env, ...CALLER_PROMPT_ENV };
       if (outputCeiling !== null)
         queryOptions.env = { ...queryOptions.env, ...outputCeilingEnv(outputCeiling) };
       const spawnSignature = JSON.stringify({
