@@ -1,7 +1,7 @@
 {
   "name": "roam-doppelclaude",
   "version": "0.17.0",
-  "description": "Pi Roam plugin that runs your Claude Code subscription as Pi Roam models via the Claude Agent SDK.",
+  "description": "Claude models on your Claude subscription, through the Claude Code installed on this machine.",
   "keywords": [
     "pi-roam",
     "pi-roam-plugin",
