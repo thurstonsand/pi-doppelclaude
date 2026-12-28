@@ -79,9 +79,9 @@
       "groupSlug": "hk"
     },
     {
-      "description": "Keep @types/node on the lowest supported Node major declared in the packages' engines, rather than the Node 26 used for development. Raise the ceiling when the lowest supported major moves.",
+      "description": "Keep @types/node on the lowest supported Node major declared in the packages' engines. Raise the ceiling when the lowest supported major moves.",
       "matchPackageNames": ["@types/node"],
-      "allowedVersions": "<23"
+      "allowedVersions": "<27"
     },
     {
       "description": "Pi's docs/packages.md has a package declare the packages Pi provides as peerDependencies at \"*\", so it loads in whichever Pi hosts it. Renovate leaves those peers alone; the devDependencies carry the Pi the package is built against.",

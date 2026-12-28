@@ -4,7 +4,7 @@
 
 ### Breaking Changes
 
-- `doppelclaude` and `pi-doppelclaude` now require Node.js 22.19.0 or newer
+- `doppelclaude`, `pi-doppelclaude`, and `http-doppelclaude` now require Node.js 26.13.0 LTS or newer
 
 ### Changed
 
