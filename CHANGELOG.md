@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- `doppelclaude` and `pi-doppelclaude` now require Node.js 22.19.0 or newer
+
 ### Changed
 
 - Updated the HTTP container image to Agent SDK 0.3.358 (Claude Code 2.1.358) and Anthropic's TypeScript SDK 1.25.0
