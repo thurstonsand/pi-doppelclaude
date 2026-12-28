@@ -4,8 +4,7 @@
 
 ### Changed
 
-- Test against Pi and the Pi Roam SDK 1.12.0 without raising the supported Pi versions.
-- The HTTP container image updates to Agent SDK 0.3.358 (Claude Code 2.1.358) and Anthropic's TypeScript SDK 1.25.0.
+- Updated the HTTP container image to Agent SDK 0.3.358 (Claude Code 2.1.358) and Anthropic's TypeScript SDK 1.25.0
 
 ## [0.17.0] - 2026-12-22
 

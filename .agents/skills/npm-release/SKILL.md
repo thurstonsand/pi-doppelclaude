@@ -32,17 +32,7 @@ Ask the user to confirm the target version unless they already specified it.
 
 ## 2. Review the changelog
 
-`## [Unreleased]` in `CHANGELOG.md` collects the entries as changes land. Review it against the changes since the latest stable tag, keeping the repo's existing entry format:
-
-```md
-## [Unreleased]
-
-### Added
-
-- **Tag: summary** — detail
-```
-
-Omit internal refactors that have no user-facing effect. If the user edits the notes, preserve their wording. Leave the version heading to the release task.
+`## [Unreleased]` in `CHANGELOG.md` collects the entries as changes land. Review it against the changes since the latest stable tag. If the user edits the notes, preserve their wording. Leave the version heading to the release task.
 
 If release mechanics change, update `docs/release.md`.
 
