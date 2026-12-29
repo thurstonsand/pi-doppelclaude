@@ -35,7 +35,7 @@ if "${run[@]}" "$image" >"$output" 2>&1; then
   echo "daemon unexpectedly started without an HTTP API key" >&2
   exit 1
 fi
-grep -F "set DOPPELCLAUDE_HTTP_API_KEY or DOPPELCLAUDE_HTTP_API_KEY_FILE" "$output" >/dev/null
+grep -F "set DOPPELCLAUDE_HTTP_API_KEY, DOPPELCLAUDE_HTTP_API_KEY_FILE, DOPPELCLAUDE_HTTP_API_KEYS, or DOPPELCLAUDE_HTTP_API_KEYS_FILE" "$output" >/dev/null
 
 auth_run=(
   docker run --name "$auth_name" --read-only
