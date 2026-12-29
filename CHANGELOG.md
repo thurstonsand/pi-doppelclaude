@@ -6,6 +6,10 @@
 
 - `doppelclaude`, `pi-doppelclaude`, and `http-doppelclaude` now require Node.js 26.13.0 LTS or newer
 
+### Added
+
+- **HTTP: multiple API keys and client attribution.** `DOPPELCLAUDE_HTTP_API_KEYS` (and `DOPPELCLAUDE_HTTP_API_KEYS_FILE`) accepts a JSON array or comma/newline list of API keys alongside `DOPPELCLAUDE_HTTP_API_KEY`. Every `request_complete` record logs the matched caller key's SHA-256 hex digest as `clientKeyHash`, and startup errors redact every configured inline and file-backed key.
+
 ### Changed
 
 - Updated the HTTP container image to Agent SDK 0.3.358 (Claude Code 2.1.358) and Anthropic's TypeScript SDK 1.25.0

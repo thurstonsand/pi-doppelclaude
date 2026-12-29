@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtemp, readFile, stat } from "node:fs/promises";
+import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, mock } from "node:test";
 import type { HttpEnvironmentConfig } from "http-doppelclaude";
-import { runHttpDaemon } from "http-doppelclaude/startup";
+import { runHttpDaemon, sanitizeStartupError } from "http-doppelclaude/startup";
 
 function config(stateDir: string): HttpEnvironmentConfig {
   return {
     apiKey: "not-a-secret-used-outside-the-test",
+    apiKeys: ["not-a-secret-used-outside-the-test"],
     openCodeEnvironmentHeading: undefined,
     host: "127.0.0.1",
     port: 3456,
@@ -191,5 +192,21 @@ describe("HTTP startup", () => {
     } finally {
       mock.restoreAll();
     }
+  });
+
+  it("redacts file-backed keys and short JSON keys in startup errors", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "http-startup-redact-"));
+    const singleFile = join(dir, "single.key");
+    const multiFile = join(dir, "multi.keys");
+    await writeFile(singleFile, "file-single-secret\n", "utf8");
+    await writeFile(multiFile, '["k12","file-multi-secret"]\n', "utf8");
+    const sanitized = sanitizeStartupError(
+      new Error("failed with file-single-secret, k12, and file-multi-secret"),
+      {
+        DOPPELCLAUDE_HTTP_API_KEY_FILE: singleFile,
+        DOPPELCLAUDE_HTTP_API_KEYS_FILE: multiFile,
+      },
+    );
+    assert.equal(sanitized, "failed with [REDACTED], [REDACTED], and [REDACTED]");
   });
 });

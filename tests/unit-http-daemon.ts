@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -361,6 +362,71 @@ describe("HTTP daemon configuration", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it("accepts multiple API keys and logs each caller's SHA-256 clientKeyHash", async () => {
+    const logs: Record<string, unknown>[] = [];
+    const secondKey = "second-client-key";
+    const app = await openServer({
+      apiKeys: [key, secondKey],
+      supportedModels: [],
+      log: (record) => logs.push(record),
+      createRuntime() {
+        return {
+          turn: successful,
+          replay: successful,
+          clear: async () => {},
+          designateHost: async () => {},
+          markRebuild: async () => {},
+        } as never;
+      },
+    });
+    const address = app.server.address();
+    assert.ok(address && typeof address !== "string");
+    const send = (clientKey: string) =>
+      fetch(`http://127.0.0.1:${address.port}/v1/messages`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": clientKey },
+        body: JSON.stringify(requestBody()),
+      });
+    try {
+      assert.equal((await send("wrong-key")).status, 401);
+      assert.equal((await send(key)).status, 200);
+      assert.equal((await send(secondKey)).status, 200);
+      const completed = logs.filter((entry) => entry.event === "request_complete");
+      assert.equal(completed.length, 2);
+      assert.equal(completed[0].clientKeyHash, createHash("sha256").update(key).digest("hex"));
+      assert.equal(
+        completed[1].clientKeyHash,
+        createHash("sha256").update(secondKey).digest("hex"),
+      );
+      assert.ok(!JSON.stringify(logs).includes(secondKey));
+    } finally {
+      await new Promise<void>((resolve) => app.server.close(() => resolve()));
+    }
+  });
+
+  it("parses DOPPELCLAUDE_HTTP_API_KEYS as JSON or delimited list and merges with single key", async () => {
+    const jsonCfg = await httpConfigFromEnvironment({
+      DOPPELCLAUDE_HTTP_API_KEYS: JSON.stringify(["k1", "k2"]),
+    });
+    assert.deepEqual(jsonCfg.apiKeys, ["k1", "k2"]);
+    assert.equal(jsonCfg.apiKey, "k1");
+
+    const mergedCfg = await httpConfigFromEnvironment({
+      DOPPELCLAUDE_HTTP_API_KEY: "legacy",
+      DOPPELCLAUDE_HTTP_API_KEYS: "amp, legacy\nanypod",
+    });
+    assert.deepEqual(mergedCfg.apiKeys, ["legacy", "amp", "anypod"]);
+
+    for (const env of [
+      {},
+      { DOPPELCLAUDE_HTTP_API_KEYS: "[]" },
+      { DOPPELCLAUDE_HTTP_API_KEYS: '["ok", ""]' },
+      { DOPPELCLAUDE_HTTP_API_KEYS: "[invalid" },
+      { DOPPELCLAUDE_HTTP_API_KEYS: " , \n " },
+    ])
+      await assert.rejects(httpConfigFromEnvironment(env));
   });
 
   it("rejects invalid bind addresses and out-of-range resource settings", async () => {

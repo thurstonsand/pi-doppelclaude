@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -325,7 +325,8 @@ interface CallRecord {
 }
 
 export interface HttpServerOptions {
-  apiKey: string;
+  apiKey?: string;
+  apiKeys?: readonly string[];
   /** Absent disables OpenCode: its requests are rejected rather than sent unrewritten. */
   openCodeEnvironmentHeading?: string;
   supportedModels: readonly ModelInfo[];
@@ -350,6 +351,7 @@ export interface HttpServerOptions {
 
 export interface HttpEnvironmentConfig {
   apiKey: string;
+  apiKeys: readonly string[];
   openCodeEnvironmentHeading: string | undefined;
   host: string;
   port: number;
@@ -931,8 +933,35 @@ async function readBody(request: IncomingMessage, limit: number): Promise<unknow
   }
 }
 
+function normalizeApiKeys(apiKey?: string, apiKeys?: readonly string[]): readonly string[] {
+  const combined = [...(apiKey !== undefined ? [apiKey] : []), ...(apiKeys ?? [])];
+  if (combined.length === 0) throw new Error("HTTP spike API key must not be blank");
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const candidate of combined) {
+    if (!candidate.trim()) throw new Error("HTTP spike API key must not be blank");
+    if (!seen.has(candidate)) {
+      seen.add(candidate);
+      result.push(candidate);
+    }
+  }
+  return result;
+}
+
 export function createHttpServer(options: HttpServerOptions): Server {
-  if (!options.apiKey.trim()) throw new Error("HTTP spike API key must not be blank");
+  const acceptedKeys = normalizeApiKeys(options.apiKey, options.apiKeys);
+  const keyFingerprints = acceptedKeys.map((candidate) => {
+    const digest = createHash("sha256").update(candidate).digest();
+    return { key: candidate, digest, hash: digest.toString("hex") };
+  });
+  const matchApiKey = (supplied: string | undefined): string | undefined => {
+    if (!supplied) return undefined;
+    const digest = createHash("sha256").update(supplied).digest();
+    for (const candidate of keyFingerprints) {
+      if (timingSafeEqual(candidate.digest, digest)) return candidate.hash;
+    }
+    return undefined;
+  };
   const startupModels = options.supportedModels.map((model) => ({ ...model }));
   const catalog = projectHttpModels(startupModels);
   const modelAliases = snapshotModelAliases(startupModels);
@@ -1086,10 +1115,12 @@ export function createHttpServer(options: HttpServerOptions): Server {
     const bearer = auth?.startsWith("Bearer ") ? auth.slice(7) : undefined;
     const supplied =
       typeof request.headers["x-api-key"] === "string" ? request.headers["x-api-key"] : bearer;
-    if (supplied !== options.apiKey) {
+    const clientKeyHash = matchApiKey(supplied);
+    if (!clientKeyHash) {
       errorResponse(response, 401, "invalid API key");
       return;
     }
+    diagnostic.clientKeyHash = clientKeyHash;
     if (request.url === "/v1/sdk-models" && request.method === "GET") {
       response.writeHead(200, {
         "content-type": "application/json",
@@ -1619,8 +1650,10 @@ export function createHttpServer(options: HttpServerOptions): Server {
       if (markerCount === null && error instanceof RequestError) markerCount = error.markerCount;
       if (ownsReservation && reservationKey) pending.delete(reservationKey);
       if (state && locked && !(error instanceof RequestError)) state.forceRebuild = true;
-      const detail = (error instanceof Error ? error.message : String(error))
-        .replaceAll(options.apiKey, "[REDACTED]")
+      let rawDetail = error instanceof Error ? error.message : String(error);
+      for (const secretKey of acceptedKeys)
+        rawDetail = rawDetail.replaceAll(secretKey, "[REDACTED]");
+      const detail = rawDetail
         .replaceAll(/Bearer\s+[^\s,;]+/giu, "Bearer [REDACTED]")
         .replaceAll(/x-api-key["'\s:=]+[^\s,"';}]+/giu, "x-api-key: [REDACTED]")
         .replaceAll(/[\r\n]/gu, " ")
@@ -1774,11 +1807,47 @@ async function valueOrFileFromEnvironment(
   return value;
 }
 
+export function parseApiKeyList(raw: string): string[] {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("[")) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      throw new Error("DOPPELCLAUDE_HTTP_API_KEYS must be valid JSON array or delimited key list");
+    }
+    if (!Array.isArray(parsed) || parsed.length === 0)
+      throw new Error("DOPPELCLAUDE_HTTP_API_KEYS must be a nonempty array of strings");
+    const keys: string[] = [];
+    for (const item of parsed) {
+      if (typeof item !== "string" || !item.trim())
+        throw new Error("DOPPELCLAUDE_HTTP_API_KEYS entries must be nonempty strings");
+      keys.push(item.trim());
+    }
+    return keys;
+  }
+  const keys = trimmed
+    .split(/[\r\n,]+/u)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (keys.length === 0) throw new Error("DOPPELCLAUDE_HTTP_API_KEYS must not be blank");
+  return keys;
+}
+
+export async function apiKeysFromEnvironment(env = process.env): Promise<readonly string[]> {
+  const single = await valueOrFileFromEnvironment(env, "DOPPELCLAUDE_HTTP_API_KEY");
+  const multiRaw = await valueOrFileFromEnvironment(env, "DOPPELCLAUDE_HTTP_API_KEYS");
+  const multi = multiRaw !== undefined ? parseApiKeyList(multiRaw) : [];
+  const combined = [...(single !== undefined ? [single] : []), ...multi];
+  if (combined.length === 0)
+    throw new Error(
+      "set DOPPELCLAUDE_HTTP_API_KEY, DOPPELCLAUDE_HTTP_API_KEY_FILE, DOPPELCLAUDE_HTTP_API_KEYS, or DOPPELCLAUDE_HTTP_API_KEYS_FILE",
+    );
+  return normalizeApiKeys(undefined, combined);
+}
+
 export async function apiKeyFromEnvironment(env = process.env): Promise<string> {
-  const key = await valueOrFileFromEnvironment(env, "DOPPELCLAUDE_HTTP_API_KEY");
-  if (key === undefined)
-    throw new Error("set DOPPELCLAUDE_HTTP_API_KEY or DOPPELCLAUDE_HTTP_API_KEY_FILE");
-  return key;
+  return (await apiKeysFromEnvironment(env))[0];
 }
 
 function integerOption(
@@ -1821,8 +1890,10 @@ export async function httpConfigFromEnvironment(
   const logFilePath = env.DOPPELCLAUDE_LOG_FILE;
   if (logFilePath !== undefined && !logFilePath.trim())
     throw new Error("DOPPELCLAUDE_LOG_FILE must not be blank");
+  const apiKeys = await apiKeysFromEnvironment(env);
   return {
-    apiKey: await apiKeyFromEnvironment(env),
+    apiKey: apiKeys[0],
+    apiKeys,
     openCodeEnvironmentHeading: await valueOrFileFromEnvironment(
       env,
       "DOPPELCLAUDE_HTTP_OPENCODE_ENVIRONMENT_HEADING",

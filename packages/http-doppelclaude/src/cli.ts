@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { runHttpDaemon } from "./startup.js";
+import { runHttpDaemon, sanitizeStartupError } from "./startup.js";
 import { packageVersion } from "./version.js";
 
 const HELP = `Usage: doppelclaude-serve [--help | --version]
@@ -11,6 +11,8 @@ The startup account probe has a 30-second deadline.
 Environment:
   DOPPELCLAUDE_HTTP_API_KEY       API key accepted from clients (required*)
   DOPPELCLAUDE_HTTP_API_KEY_FILE  File containing that API key (required*)
+  DOPPELCLAUDE_HTTP_API_KEYS      Additional/multiple API keys (JSON array or comma/newline list)
+  DOPPELCLAUDE_HTTP_API_KEYS_FILE File containing multiple API keys
   DOPPELCLAUDE_HTTP_OPENCODE_ENVIRONMENT_HEADING
                                   Replacement for OpenCode's environment heading;
                                   required to serve OpenCode (or set it via _FILE)
@@ -34,7 +36,7 @@ Environment:
   CLAUDE_CODE_OAUTH_TOKEN         Passed unchanged to Claude Code
   CLAUDE_CONFIG_DIR               Passed unchanged to Claude Code
 
-* Set exactly one API key variable.
+* Set at least one API key variable; single and multi-key variables may be combined.
 `;
 
 async function main(args: string[]): Promise<void> {
@@ -50,22 +52,7 @@ async function main(args: string[]): Promise<void> {
   await runHttpDaemon();
 }
 
-function sanitizedError(error: unknown): string {
-  let message = error instanceof Error ? error.message : String(error);
-  const configuredSecrets = [
-    process.env.DOPPELCLAUDE_HTTP_API_KEY,
-    process.env.CLAUDE_CODE_OAUTH_TOKEN,
-  ].filter((value): value is string => Boolean(value));
-  for (const secret of configuredSecrets) message = message.replaceAll(secret, "[REDACTED]");
-  return message
-    .replace(/\b(?:sk-ant-[A-Za-z0-9_-]+|Bearer\s+[^\s,;]+)/giu, "[REDACTED]")
-    .replace(
-      /\b(?:api[_ -]?key|oauth[_ -]?token|authorization)\s*[:=]\s*[^\s,;]+/giu,
-      "$1=[REDACTED]",
-    );
-}
-
 main(process.argv.slice(2)).catch((error: unknown) => {
-  process.stderr.write(`doppelclaude-serve: startup failed: ${sanitizedError(error)}\n`);
+  process.stderr.write(`doppelclaude-serve: startup failed: ${sanitizeStartupError(error)}\n`);
   process.exitCode = 1;
 });

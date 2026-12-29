@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { chmod, mkdir } from "node:fs/promises";
 import type { Server } from "node:http";
 import { join } from "node:path";
@@ -9,8 +10,50 @@ import {
   createHttpServer,
   type HttpEnvironmentConfig,
   httpConfigFromEnvironment,
+  parseApiKeyList,
 } from "./server.js";
 import { packageVersion } from "./version.js";
+
+function readTrimmedFileSync(path: string | undefined): string | undefined {
+  if (!path) return undefined;
+  try {
+    const content = readFileSync(path, "utf8").trim();
+    return content || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function sanitizeStartupError(error: unknown, env: NodeJS.ProcessEnv = process.env): string {
+  let message = error instanceof Error ? error.message : String(error);
+  const secrets = new Set<string>();
+  const addSecret = (value: string | undefined) => {
+    const trimmed = value?.trim();
+    if (trimmed) secrets.add(trimmed);
+  };
+  addSecret(env.DOPPELCLAUDE_HTTP_API_KEY);
+  addSecret(readTrimmedFileSync(env.DOPPELCLAUDE_HTTP_API_KEY_FILE));
+  addSecret(env.CLAUDE_CODE_OAUTH_TOKEN);
+  for (const rawList of [
+    env.DOPPELCLAUDE_HTTP_API_KEYS,
+    readTrimmedFileSync(env.DOPPELCLAUDE_HTTP_API_KEYS_FILE),
+  ]) {
+    if (!rawList?.trim()) continue;
+    try {
+      for (const key of parseApiKeyList(rawList)) addSecret(key);
+    } catch {
+      for (const piece of rawList.split(/[\r\n,"[\]\s]+/u)) addSecret(piece);
+    }
+  }
+  const orderedSecrets = [...secrets].sort((a, b) => b.length - a.length);
+  for (const secret of orderedSecrets) message = message.replaceAll(secret, "[REDACTED]");
+  return message
+    .replace(/\b(?:sk-ant-[A-Za-z0-9_-]+|Bearer\s+[^\s,;]+)/giu, "[REDACTED]")
+    .replace(
+      /\b(?:api[_ -]?key|oauth[_ -]?token|authorization)\s*[:=]\s*[^\s,;]+/giu,
+      "$1=[REDACTED]",
+    );
+}
 
 export interface HttpStartupDependencies {
   environment?: NodeJS.ProcessEnv;
