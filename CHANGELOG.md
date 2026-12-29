@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-29
+
 ### Breaking Changes
 
 - `doppelclaude`, `pi-doppelclaude`, and `http-doppelclaude` now require Node.js 26.13.0 LTS or newer
