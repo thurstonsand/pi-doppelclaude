@@ -11,7 +11,6 @@ Use this skill when preparing and publishing a new release for `pi-doppelclaude`
 
 - Release from `main`.
 - npm publishing is tag-driven through `.github/workflows/release.yml`.
-- Use `CHANGELOG.md` for human release notes.
 - `mise run release X.Y.Z` cuts the release: it versions the packages, commits, tags with the release's `CHANGELOG.md` section as the body, and pushes.
 - Stable releases are `vX.Y.Z` tags.
 - Stable package tags are immutable. Never force-push a stable release tag.
@@ -19,7 +18,7 @@ Use this skill when preparing and publishing a new release for `pi-doppelclaude`
 
 ## 1. Inspect release state
 
-- Check the current git state before touching anything. If the working tree has unrelated changes, leave them alone. If release-relevant changes are uncommitted, ask whether they belong in the release before proceeding.
+- Check the current git state before touching anything. The release task needs a clean tree, so ask the user what to do with any uncommitted changes.
 - Inspect changes since the latest stable tag
 - Summarize:
   - user-facing features and fixes
@@ -30,9 +29,9 @@ Use this skill when preparing and publishing a new release for `pi-doppelclaude`
 
 Ask the user to confirm the target version unless they already specified it.
 
-## 2. Review the changelog
+## 2. Write the release notes
 
-`## [Unreleased]` in `CHANGELOG.md` collects the entries as changes land. Review it against the changes since the latest stable tag. If the user edits the notes, preserve their wording. Leave the version heading to the release task.
+Write them under `## [Unreleased]` in `CHANGELOG.md`, and leave that heading for the release task to date.
 
 If release mechanics change, update `docs/release.md`.
 
