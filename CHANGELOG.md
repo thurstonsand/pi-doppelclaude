@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.18.1] - 2027-01-02
+
 ### Changed
 
 - **HTTP: one-shot requests can take an idle conversation's slot.** Titles and other calls outside a conversation used to get a 503 whenever every runtime slot was held, even by idle conversations. They now close the longest-idle one, as a new conversation does. A request first takes a slot that is already closing, so a run of one-shots closes one conversation, not one each.
