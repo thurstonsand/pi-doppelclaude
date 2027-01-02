@@ -468,6 +468,11 @@ class RequestError extends Error {
     super(message);
   }
 }
+class CapacityError extends RequestError {
+  constructor() {
+    super("runtime capacity reached", 503);
+  }
+}
 class StreamError extends Error {
   constructor(
     message: string,
@@ -948,6 +953,13 @@ function normalizeApiKeys(apiKey?: string, apiKeys?: readonly string[]): readonl
   return result;
 }
 
+interface ClosingRuntime {
+  done: Promise<void>;
+  /** The pending request that takes this runtime's slot. The two count as one slot, so a request
+   *  waiting for its own room never fills the room another is waiting for. */
+  heir: string | null;
+}
+
 export function createHttpServer(options: HttpServerOptions): Server {
   const acceptedKeys = normalizeApiKeys(options.apiKey, options.apiKeys);
   const keyFingerprints = acceptedKeys.map((candidate) => {
@@ -968,7 +980,7 @@ export function createHttpServer(options: HttpServerOptions): Server {
   const stateDir = options.stateDir ?? join(homedir(), ".local/state/doppelclaude");
   if (!stateDir.trim()) throw new Error("state directory must not be blank");
   const states = new Map<string, ThreadState>();
-  const closing = new Map<string, Promise<void>>();
+  const closing = new Map<string, ClosingRuntime>();
   const pending = new Set<string>();
   /** Per conversation, how many tool results in a row arrived on a history that did not match. */
   const divergedRuns = new Map<string, number>();
@@ -1005,7 +1017,9 @@ export function createHttpServer(options: HttpServerOptions): Server {
       release();
     }
   };
-  const beginClose = (key: string, state: ThreadState, reason: string): Promise<void> => {
+  const unclaimedClosing = (): ClosingRuntime[] =>
+    [...closing.values()].filter(({ heir }) => heir === null || !pending.has(heir));
+  const beginClose = (key: string, state: ThreadState, reason: string): ClosingRuntime => {
     log({
       event: "runtime_close",
       timestamp: new Date().toISOString(),
@@ -1013,7 +1027,7 @@ export function createHttpServer(options: HttpServerOptions): Server {
       runtimeId: state.runtimeId,
       reason,
     });
-    const promise = Promise.resolve(state.runtime.clear(reason))
+    const done = Promise.resolve(state.runtime.clear(reason))
       .catch(() => {
         log({
           event: "runtime_close_failed",
@@ -1024,10 +1038,11 @@ export function createHttpServer(options: HttpServerOptions): Server {
         });
       })
       .then(() => {
-        if (closing.get(key) === promise) closing.delete(key);
+        if (closing.get(key) === entry) closing.delete(key);
       });
-    closing.set(key, promise);
-    return promise;
+    const entry: ClosingRuntime = { done, heir: null };
+    closing.set(key, entry);
+    return entry;
   };
   // Each thread's Claude Code context, kept so a rebuild after a restart renders the prefix Claude's
   // earlier thinking is bound to. Kept for good: that binding never expires.
@@ -1094,7 +1109,7 @@ export function createHttpServer(options: HttpServerOptions): Server {
         promise,
         new Promise<never>((_, reject) => {
           timer = setTimeout(
-            () => reject(new RequestError("runtime capacity reached", 503)),
+            () => reject(new CapacityError()),
             options.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT,
           );
           timer.unref();
@@ -1154,7 +1169,6 @@ export function createHttpServer(options: HttpServerOptions): Server {
     let disconnected = false;
     let abort: AbortController | undefined;
     let reservationKey: string | undefined;
-    let ownsReservation = false;
     let markDisconnected = () => {};
     let responseClosed = () => {};
     try {
@@ -1253,7 +1267,21 @@ export function createHttpServer(options: HttpServerOptions): Server {
       // the first still runs, and markerless conversations with an identical opening share a key.
       const laneKey = anonymous ? threadId : `${threadId}#${randomUUID()}`;
       reservationKey = laneKey;
-      let eviction: Promise<void> | undefined;
+      let vacancy: ClosingRuntime | undefined;
+      const openLane = (): ThreadState => {
+        const opened: ThreadState = {
+          ...makeRuntime(threadId, anonymous),
+          busy: true,
+          calls: new Map(),
+          pendingTool: false,
+          expectedHistory: [],
+          forceRebuild: false,
+          lastActivity: now(),
+          anonymous,
+        };
+        states.set(laneKey, opened);
+        return opened;
+      };
       let previousConfiguration: { fingerprint?: string; fields?: Record<string, string> } = {};
       state = await registry(() => {
         if (shuttingDown) throw new RequestError("server is shutting down", 503);
@@ -1302,86 +1330,35 @@ export function createHttpServer(options: HttpServerOptions): Server {
           }
         }
         diagnostic.lane = "opened";
-        pending.add(laneKey);
-        ownsReservation = true;
-        if (
-          states.size + closing.size + pending.size >
-          (options.maxRuntimes ?? DEFAULT_RUNTIME_LIMIT)
-        ) {
-          if (anonymous) {
-            pending.delete(laneKey);
-            throw new RequestError("runtime capacity reached", 503);
-          }
-          const anonymousOccupancy =
-            [...states.entries()].some(
-              ([key, candidate]) => key.startsWith("anonymous:") || candidate.anonymous,
-            ) ||
-            [...closing.keys()].some((key) => key.startsWith("anonymous:")) ||
-            [...pending].some((key) => key.startsWith("anonymous:"));
-          if (anonymousOccupancy) {
-            pending.delete(laneKey);
-            throw new RequestError("runtime capacity reached", 503);
-          }
+        const occupied = states.size + pending.size + unclaimedClosing().length;
+        if (occupied < (options.maxRuntimes ?? DEFAULT_RUNTIME_LIMIT)) return openLane();
+        // A slot already being given up costs no conversation its warm runtime.
+        vacancy = unclaimedClosing()[0];
+        if (!vacancy) {
           const idle = [...states.entries()]
             .filter(([, candidate]) => !candidate.busy)
             .sort((left, right) => left[1].lastActivity - right[1].lastActivity)[0];
-          if (!idle) {
-            pending.delete(laneKey);
-            throw new RequestError("runtime capacity reached", 503);
-          }
+          if (!idle) throw new CapacityError();
           states.delete(idle[0]);
-          eviction = beginClose(idle[0], idle[1], "HTTP runtime capacity eviction");
+          vacancy = beginClose(idle[0], idle[1], "HTTP runtime capacity eviction");
         }
-        if (eviction) return undefined;
-        try {
-          const created: ThreadState = {
-            ...makeRuntime(threadId, anonymous),
-            busy: true,
-            calls: new Map(),
-            pendingTool: false,
-            expectedHistory: [],
-            forceRebuild: false,
-            lastActivity: now(),
-            anonymous,
-          };
-          pending.delete(laneKey);
-          ownsReservation = false;
-          states.set(laneKey, created);
-          return created;
-        } catch (error) {
-          pending.delete(laneKey);
-          throw error;
-        }
+        pending.add(laneKey);
+        vacancy.heir = laneKey;
+        return undefined;
       });
-      if (!state && eviction) {
+      if (!state && vacancy) {
         try {
-          await waitForClose(eviction);
+          await waitForClose(vacancy.done);
           state = await registry(() => {
             if (shuttingDown) throw new RequestError("server is shutting down", 503);
-            if (
-              states.size + closing.size + pending.size >
-              (options.maxRuntimes ?? DEFAULT_RUNTIME_LIMIT)
-            )
-              throw new RequestError("runtime capacity reached", 503);
-            const created: ThreadState = {
-              ...makeRuntime(threadId, anonymous),
-              busy: true,
-              calls: new Map(),
-              pendingTool: false,
-              expectedHistory: [],
-              forceRebuild: false,
-              lastActivity: now(),
-              anonymous,
-            };
             pending.delete(laneKey);
-            states.set(laneKey, created);
-            return created;
+            return openLane();
           });
         } finally {
           pending.delete(laneKey);
         }
       }
-      if (!state) throw new RequestError("runtime capacity reached", 503);
+      if (!state) throw new CapacityError();
       locked = true;
       state.observationState.observations = [];
       stage = "prepare_request";
@@ -1648,7 +1625,6 @@ export function createHttpServer(options: HttpServerOptions): Server {
       response.end();
     } catch (error) {
       if (markerCount === null && error instanceof RequestError) markerCount = error.markerCount;
-      if (ownsReservation && reservationKey) pending.delete(reservationKey);
       if (state && locked && !(error instanceof RequestError)) state.forceRebuild = true;
       let rawDetail = error instanceof Error ? error.message : String(error);
       for (const secretKey of acceptedKeys)
@@ -1692,11 +1668,13 @@ export function createHttpServer(options: HttpServerOptions): Server {
           ? "client_disconnect"
           : abort?.signal.aborted
             ? "aborted"
-            : error instanceof RequestError
-              ? "invalid_request"
-              : error instanceof StreamError
-                ? "sdk_stream"
-                : "bridge_failure",
+            : error instanceof CapacityError
+              ? "capacity"
+              : error instanceof RequestError
+                ? "invalid_request"
+                : error instanceof StreamError
+                  ? "sdk_stream"
+                  : "bridge_failure",
         retryableStatus: error instanceof StreamError ? (error.retryableStatus ?? null) : null,
       });
     } finally {
@@ -1709,17 +1687,17 @@ export function createHttpServer(options: HttpServerOptions): Server {
         if (!shuttingDown) state.lastActivity = now();
         if (state.anonymous && !shuttingDown) {
           const anonymousState = state;
-          let closingPromise: Promise<void> | undefined;
+          let ending: ClosingRuntime | undefined;
           await registry(() => {
             if (states.get(reservationKey) !== anonymousState) return;
             states.delete(reservationKey as string);
-            closingPromise = beginClose(
+            ending = beginClose(
               reservationKey as string,
               anonymousState,
               "HTTP anonymous request complete",
             );
           });
-          await closingPromise;
+          await ending?.done;
         }
       }
     }
@@ -1755,9 +1733,9 @@ export function createHttpServer(options: HttpServerOptions): Server {
     clearInterval(expiry);
     for (const abort of aborts) abort.abort();
     const clearing = Promise.allSettled([
-      ...closing.values(),
-      ...[...states.entries()].map(([key, state]) =>
-        beginClose(key, state, "HTTP server shutdown"),
+      ...[...closing.values()].map(({ done }) => done),
+      ...[...states.entries()].map(
+        ([key, state]) => beginClose(key, state, "HTTP server shutdown").done,
       ),
     ]);
     let resolveShutdown!: (error: Error | undefined) => void;

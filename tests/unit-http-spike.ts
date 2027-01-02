@@ -653,7 +653,7 @@ describe("native HTTP frontend", () => {
     }
   });
 
-  it("isolates anonymous runtimes, cleans them, and never evicts a keyed warm runtime", async () => {
+  it("isolates anonymous runtimes and cleans them", async () => {
     const entered = [deferred(), deferred()];
     const disconnectEntered = deferred();
     const release = deferred();
@@ -722,10 +722,6 @@ describe("native HTTP frontend", () => {
       await entered[0].promise;
       const second = post(anonymous);
       await entered[1].promise;
-      const full = await post(anonymous);
-      assert.equal(full.status, 503);
-      assert.match(await full.text(), /runtime capacity reached/);
-      assert.equal((await post(body(B))).status, 503);
       const retainedWhileActive = await post(body(A));
       assert.equal(retainedWhileActive.status, 200);
       await retainedWhileActive.text();
@@ -778,7 +774,7 @@ describe("native HTTP frontend", () => {
     }
   });
 
-  it("keeps anonymous cleanup charged without evicting an idle keyed runtime", async () => {
+  it("gives a finished one-shot's slot to the next conversation instead of evicting a warm one", async () => {
     const entered = deferred();
     const releaseTurn = deferred();
     const closeEntered = deferred();
@@ -829,14 +825,16 @@ describe("native HTTP frontend", () => {
       await (await post(body(A))).text();
       const running = post(anonymous);
       await entered.promise;
-      assert.equal((await post(body(B))).status, 503);
       releaseTurn.resolve();
       assert.equal((await running).status, 200);
       await closeEntered.promise;
-      assert.equal((await post(body(B))).status, 503);
+      const next = post(body(B));
       const retained = await post(body(A));
       assert.equal(retained.status, 200);
       await retained.text();
+      assert.ok(!runtimeKeys.includes(B));
+      releaseClose.resolve();
+      assert.equal((await next).status, 200);
       assert.equal(runtimeKeys.filter((key) => key === A).length, 1);
     } finally {
       releaseTurn.resolve();

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **HTTP: one-shot requests can take an idle conversation's slot.** Titles and other calls outside a conversation used to get a 503 whenever every runtime slot was held, even by idle conversations. They now close the longest-idle one, as a new conversation does. A request first takes a slot that is already closing, so a run of one-shots closes one conversation, not one each.
+- **HTTP: requests refused for lack of a slot are recorded as `capacity`.** `errorCategory` used to call them `invalid_request`.
+
+### Fixed
+
+- **HTTP: conversations that arrive together no longer refuse each other.** At the runtime limit, each new request closed an idle conversation to make room, then counted the others still waiting and returned 503.
+
 ## [0.18.0] - 2026-12-29
 
 ### Breaking Changes
