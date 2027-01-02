@@ -27,10 +27,34 @@ export interface TurnBoundary {
   prompt: string | ContentBlock[];
 }
 
+/** Claude Code follows each image it sends with a text block naming the file it saved it to. */
+export interface ResultImages {
+  toolUseId: string;
+  /** One note per image, in order. */
+  notes: string[];
+}
+
+/** The same notes for a prompt's images, which follow the whole prompt as a message of their own. */
+export interface PromptImages {
+  group: number;
+  /** Images in the group's prompts up to and including this one. */
+  images: number;
+  notes: string[];
+}
+
 export interface CarriedContext {
   attachments: ContextAttachment[];
   boundaries: TurnBoundary[];
+  resultImages: ResultImages[];
+  promptImages: PromptImages[];
 }
+
+export const NO_CONTEXT: CarriedContext = {
+  attachments: [],
+  boundaries: [],
+  resultImages: [],
+  promptImages: [],
+};
 
 const Group = Type.Integer({ minimum: 0 });
 // Checked rather than parsed: parsing strips unknown keys, and the records must stay verbatim.
@@ -45,10 +69,25 @@ const CARRIED_CONTEXT_SCHEMA = Type.Object({
       prompt: Type.Union([Type.String(), Type.Array(Type.Object({ type: Type.String() }))]),
     }),
   ),
+  // Absent from contexts saved before images were carried, whose thinking is still worth keeping.
+  resultImages: Type.Optional(
+    Type.Array(Type.Object({ toolUseId: Type.String(), notes: Type.Array(Type.String()) })),
+  ),
+  promptImages: Type.Optional(
+    Type.Array(
+      Type.Object({
+        group: Group,
+        images: Type.Integer({ minimum: 1 }),
+        notes: Type.Array(Type.String()),
+      }),
+    ),
+  ),
 });
 
 /** Saved context read back from outside the process. Anything that does not match is unusable,
  *  and the rebuild falls back to rendering without it. */
 export function readCarriedContext(value: unknown): CarriedContext | null {
-  return Value.Check(CARRIED_CONTEXT_SCHEMA, value) ? (value as CarriedContext) : null;
+  return Value.Check(CARRIED_CONTEXT_SCHEMA, value)
+    ? { ...NO_CONTEXT, ...(value as CarriedContext) }
+    : null;
 }

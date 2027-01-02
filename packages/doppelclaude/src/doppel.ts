@@ -19,11 +19,14 @@ import {
   repairToolPairing,
   type Session,
 } from "cc-session-io";
-import type {
-  CarriedContext,
-  ContextAttachment,
-  ContextPayload,
-  TurnBoundary,
+import {
+  type CarriedContext,
+  type ContextAttachment,
+  type ContextPayload,
+  NO_CONTEXT,
+  type PromptImages,
+  type ResultImages,
+  type TurnBoundary,
 } from "./carried-context.js";
 import { debug } from "./debug.js";
 import { QueryContext } from "./query-state.js";
@@ -112,6 +115,10 @@ export interface SyncResult {
 interface ImportCompensations {
   contextAttachments: number;
   emptyToolResults: number;
+  /** Failed results rendered as the single string Claude Code makes of them. */
+  failedToolResults: number;
+  /** Images given back the note Claude Code wrote beside them. */
+  imageNotes: number;
   sanitizedToolIds: number;
   /** Error results the tool-pairing repair wrote for calls the history never answered. */
   synthesizedToolResults: number;
@@ -330,11 +337,7 @@ export function applySessionSync(input: {
     ...(previousSessionId ? { sessionId: previousSessionId } : {}),
     ...(modelId ? { model: modelId } : {}),
   });
-  const imported = importMessages(
-    session,
-    plan.priorMessages,
-    carried ?? { attachments: [], boundaries: [] },
-  );
+  const imported = importMessages(session, plan.priorMessages, carried ?? NO_CONTEXT);
   sessionStore.replace(session.sessionId, session.records);
   doppel.session = { sessionId: session.sessionId, cursor: plan.priorMessages.length };
   if (previousSessionId === undefined) {
@@ -379,7 +382,11 @@ const UNRENDERED_ATTACHMENTS = new Set(["prompt_snapshot"]);
 
 /** What a transcript holds that a rebuild of its history needs Claude Code's own copy of. */
 export function carriedContext(entries: readonly SessionStoreEntry[]): CarriedContext {
-  return { attachments: contextAttachments(entries), boundaries: turnBoundaries(entries) };
+  return {
+    attachments: contextAttachments(entries),
+    boundaries: turnBoundaries(entries),
+    ...imageNotes(entries),
+  };
 }
 
 function contextAttachments(entries: readonly SessionStoreEntry[]): ContextAttachment[] {
@@ -516,12 +523,52 @@ function placeAttachments(
   );
 }
 
+/** Claude Code records a message sent while it worked as a `queued_command` and renders it in a
+ *  wrapper of its own; the client's history holds the same message as plain blocks beside the tool
+ *  results. Claude must read it once, so the record takes the place of the blocks it repeats.
+ *  Records render at the end of their group, so they replace only the blocks that end it, in
+ *  order; any other record is left out and its message stays plain. */
+function takeQueuedMessages<M extends { role: string; content: string | ContentBlock[] }>(
+  messages: readonly M[],
+  attachments: readonly ContextAttachment[],
+): { messages: M[]; attachments: ContextAttachment[] } {
+  const ends = groupEnds(messages);
+  const contents = messages.map(({ content }) =>
+    typeof content === "string" ? [{ type: "text", text: content } as ContentBlock] : content,
+  );
+  const taken = new Set<ContentBlock>();
+  const kept = [...attachments].reverse().filter(({ group, attachment }) => {
+    if (attachment.type !== "queued_command") return true;
+    if (group >= ends.length) return false;
+    const blocks = contents.slice(group > 0 ? ends[group - 1] + 1 : 0, ends[group] + 1).flat();
+    const typed = blocks.filter((block) => block.type !== "tool_result");
+    if (typed.length === blocks.length) return false;
+    const prompt =
+      typeof attachment.prompt === "string"
+        ? [{ type: "text", text: attachment.prompt }]
+        : (attachment.prompt as ContentBlock[]);
+    const tail = typed.filter((block) => !taken.has(block)).slice(-prompt.length);
+    if (canonical(tail) !== canonical(prompt)) return false;
+    for (const block of tail) taken.add(block);
+    return true;
+  });
+  return {
+    attachments: kept.reverse(),
+    messages: messages.flatMap((message, index) => {
+      if (!contents[index].some((block) => taken.has(block))) return [message];
+      const content = contents[index].filter((block) => !taken.has(block));
+      return content.length ? [{ ...message, content }] : [];
+    }),
+  };
+}
+
 /** Claude Code resumes a transcript that ends in a user message by writing a synthetic
  *  `No response requested.` turn before the new prompt. A query started on tool results the
  *  history already holds (a replay) therefore leaves that turn and the replay prompt between the
  *  results and the reply, in every live request after it. A rebuild without them matches the
  *  cached prefix only through the system prompt and tools. */
 const SYNTHETIC_TURN = "No response requested.";
+const SYNTHETIC_MODEL = "<synthetic>";
 
 function turnBoundaries(entries: readonly SessionStoreEntry[]): TurnBoundary[] {
   const boundaries: TurnBoundary[] = [];
@@ -544,7 +591,7 @@ function turnBoundaries(entries: readonly SessionStoreEntry[]): TurnBoundary[] {
       synthetic = -1;
     } else {
       synthetic =
-        message.model === "<synthetic>" &&
+        message.model === SYNTHETIC_MODEL &&
         Array.isArray(content) &&
         content.length === 1 &&
         content[0].type === "text" &&
@@ -564,8 +611,9 @@ function turnBoundaries(entries: readonly SessionStoreEntry[]): TurnBoundary[] {
 function restoreTurnBoundaries<M extends { role: string; content: string | ContentBlock[] }>(
   messages: M[],
   boundaries: readonly TurnBoundary[],
-): { messages: M[]; restored: number } {
+): { messages: M[]; restored: number; syntheticTurns: Set<unknown> } {
   const restored = [...messages];
+  const syntheticTurns = new Set<unknown>();
   for (const [index, boundary] of boundaries.entries()) {
     const ends = groupEnds(restored);
     const resultsEnd = ends[boundary.group - 1];
@@ -579,15 +627,136 @@ function restoreTurnBoundaries<M extends { role: string; content: string | Conte
       blocks.length === boundary.results &&
       blocks.every((block) => block.type === "tool_result") &&
       restored[resultsEnd + 1]?.role === "assistant";
-    if (!linesUp) return { messages: restored, restored: index };
+    if (!linesUp) return { messages: restored, restored: index, syntheticTurns };
+    const synthetic = [{ type: "text", text: SYNTHETIC_TURN }];
+    syntheticTurns.add(synthetic);
     restored.splice(
       resultsEnd + 1,
       0,
-      { role: "assistant", content: [{ type: "text", text: SYNTHETIC_TURN }] } as M,
+      { role: "assistant", content: synthetic } as M,
       { role: "user", content: boundary.prompt } as M,
     );
   }
-  return { messages: restored, restored: boundaries.length };
+  return { messages: restored, restored: boundaries.length, syntheticTurns };
+}
+
+/** Claude Code saves every image it receives and names the file in a text block: after the image in
+ *  a tool result, after the whole prompt otherwise. The names are random, so a rebuild can only
+ *  repeat them. */
+const IMAGE_NOTE = /^\[Image: source: [^\n]*\]$/;
+
+function imageNote(block: ContentBlock | undefined): string[] {
+  return block?.type === "text" && IMAGE_NOTE.test(block.text) ? [block.text] : [];
+}
+
+function countImages(blocks: ReadonlyArray<{ type: string }>): number {
+  return blocks.filter((block) => block.type === "image").length;
+}
+
+function imageNotes(
+  entries: readonly SessionStoreEntry[],
+): Pick<CarriedContext, "resultImages" | "promptImages"> {
+  const resultImages: ResultImages[] = [];
+  const promptImages: PromptImages[] = [];
+  let group = -1;
+  let role: string | null = null;
+  let images = 0;
+  let unnoted = 0;
+  for (const entry of entries) {
+    if (entry.type !== "user" && entry.type !== "assistant") continue;
+    if (entry.type !== role) {
+      group++;
+      images = 0;
+      unnoted = 0;
+    }
+    role = entry.type;
+    const { content } = entry.message as { content: string | ContentBlock[] };
+    if (role !== "user" || typeof content === "string") continue;
+    for (const block of content) {
+      if (block.type !== "tool_result" || !Array.isArray(block.content)) continue;
+      const result = block.content as ContentBlock[];
+      const notes = result.flatMap((item, index) =>
+        item.type === "image" ? imageNote(result[index + 1]) : [],
+      );
+      if (notes.length && notes.length === countImages(result))
+        resultImages.push({ toolUseId: block.tool_use_id, notes });
+    }
+    const notes = content.flatMap(imageNote);
+    if (notes.length === content.length && notes.length === unnoted && unnoted > 0) {
+      promptImages.push({ group, images, notes });
+      unnoted = 0;
+    } else {
+      unnoted = countImages(content);
+      images += unnoted;
+    }
+  }
+  return { resultImages, promptImages };
+}
+
+function restoreImageNotes<M extends { role: string; content: string | ContentBlock[] }>(
+  messages: readonly M[],
+  { resultImages, promptImages }: Pick<CarriedContext, "resultImages" | "promptImages">,
+): { messages: M[]; restored: number } {
+  const resultNotes = new Map(resultImages.map(({ toolUseId, notes }) => [toolUseId, notes]));
+  const noted: M[] = [];
+  let restored = 0;
+  let group = -1;
+  let images = 0;
+  for (const [index, message] of messages.entries()) {
+    if (message.role !== messages[index - 1]?.role) {
+      group++;
+      images = 0;
+    }
+    if (message.role !== "user" || typeof message.content === "string") {
+      noted.push(message);
+      continue;
+    }
+    const content = message.content.map((block) => {
+      if (block.type !== "tool_result" || !Array.isArray(block.content)) return block;
+      const result = block.content as ContentBlock[];
+      const notes = resultNotes.get(block.tool_use_id);
+      if (notes?.length !== countImages(result)) return block;
+      restored += notes.length;
+      let next = 0;
+      return {
+        ...block,
+        content: result.flatMap((item): ContentBlock[] =>
+          item.type === "image" ? [item, { type: "text", text: notes[next++] }] : [item],
+        ),
+      };
+    });
+    noted.push({ ...message, content });
+    const own = countImages(content);
+    images += own;
+    const prompt = promptImages.find((saved) => saved.group === group && saved.images === images);
+    if (own === 0 || prompt?.notes.length !== own) continue;
+    restored += own;
+    noted.push({
+      role: "user",
+      content: prompt.notes.map((text) => ({ type: "text", text })),
+    } as M);
+  }
+  return { messages: noted, restored };
+}
+
+const FAILED_RESULT_LIMIT = 10_000;
+/** Claude Code leaves a result alone until cutting it saves more than this. */
+const FAILED_RESULT_SLACK = 1_024;
+
+/** What Claude Code makes of a failed tool result without images: one trimmed string, with the
+ *  middle of a long one cut out. Null for any other result. */
+function failedToolResult({ is_error, content }: ToolResultBlockParam): string | null {
+  if (!is_error) return null;
+  const items = typeof content === "string" ? [{ type: "text" as const, text: content }] : content;
+  const texts = (items ?? []).flatMap((item) => (item.type === "text" ? [item.text] : []));
+  if (texts.length !== (items ?? []).length) return null;
+  const text = texts.join("\n").trim();
+  if (!text) return "Command failed with no output";
+  if (text.length <= FAILED_RESULT_LIMIT + FAILED_RESULT_SLACK) return text;
+  const head = text.slice(0, FAILED_RESULT_LIMIT / 2).replace(/[\uD800-\uDBFF]$/, "");
+  const tail = text.slice(-FAILED_RESULT_LIMIT / 2).replace(/^[\uDC00-\uDFFF]/, "");
+  const cut = text.length - head.length - tail.length;
+  return `${head}\n\n... [${cut} characters truncated] ...\n\n${tail}`;
 }
 
 /** Claude Code's test for an empty tool result, which it renders as a fixed sentence on the live
@@ -613,11 +782,12 @@ function toolResultIds(messages: ReadonlyArray<{ content: unknown }>): Set<strin
 function importMessages(
   session: Session,
   messages: MessageParam[],
-  { attachments, boundaries }: CarriedContext,
+  carried: CarriedContext,
 ): ImportCompensations {
   const sanitizedIds = new Map<string, string>();
   const toolNames = new Map<string, string>();
   let emptyToolResults = 0;
+  let failedToolResults = 0;
   const anthropicMessages = messages.map((message) => {
     if (typeof message.content === "string") return message;
     const content = message.content.map((block) => {
@@ -631,6 +801,11 @@ function importMessages(
         if (!block.is_error && name && isEmptyToolResult(block)) {
           emptyToolResults++;
           return { ...block, tool_use_id, content: `(${name} completed with no output)` };
+        }
+        const failed = failedToolResult(block);
+        if (failed !== null && failed !== block.content) {
+          failedToolResults++;
+          return { ...block, tool_use_id, content: failed };
         }
         return { ...block, tool_use_id };
       }
@@ -664,11 +839,11 @@ function importMessages(
       role: "user" | "assistant";
       content: string | ContentBlock[];
     }>,
-    boundaries,
+    carried.boundaries,
   );
-  if (boundaries.length)
+  if (carried.boundaries.length)
     debug(
-      `importMessages: restored ${bounded.restored} of ${boundaries.length} replay turn boundaries`,
+      `importMessages: restored ${bounded.restored} of ${carried.boundaries.length} replay turn boundaries`,
     );
   // Repaired here to count what changed; importMessages also repairs internally (idempotent).
   const repaired = repairToolPairing(bounded.messages);
@@ -679,20 +854,29 @@ function importMessages(
   }
   const importedResults = toolResultIds(anthropicMessages);
   const repairedResults = toolResultIds(repaired);
-  const placed = placeAttachments(repaired, attachments);
+  const live = takeQueuedMessages(repaired, carried.attachments);
+  const noted = restoreImageNotes(live.messages, carried);
+  const placed = placeAttachments(noted.messages, live.attachments);
   if (placed.length) debug(`importMessages: carried ${placed.length} context attachments`);
-  if (repaired.length)
+  if (noted.messages.length)
     session.importMessages(
-      repaired as Array<{ role: "user" | "assistant"; content: string | ContentBlock[] }>,
+      noted.messages as Array<{ role: "user" | "assistant"; content: string | ContentBlock[] }>,
       { attachments: placed },
     );
+  // The import stamps every reply with the session's model, and the next rebuild finds a boundary
+  // by the synthetic one.
+  for (const { message } of session.messages)
+    if (message.role === "assistant" && bounded.syntheticTurns.has(message.content))
+      message.model = SYNTHETIC_MODEL;
   return {
     contextAttachments: placed.length,
     emptyToolResults,
+    failedToolResults,
+    imageNotes: noted.restored,
     sanitizedToolIds: [...sanitizedIds].filter(([original, clean]) => original !== clean).length,
     synthesizedToolResults: [...repairedResults].filter((id) => !importedResults.has(id)).length,
     droppedToolResults: [...importedResults].filter((id) => !repairedResults.has(id)).length,
     turnBoundaries: bounded.restored,
-    skippedTurnBoundaries: boundaries.length - bounded.restored,
+    skippedTurnBoundaries: carried.boundaries.length - bounded.restored,
   };
 }

@@ -468,6 +468,9 @@ export function createBridgeRuntime(dependencies: BridgeRuntimeDependencies = {}
         name: tool.name,
         description: tool.description,
         inputSchema: advertisedInputSchema(tool),
+        // Claude Code otherwise swaps a text result over 50,000 characters for a preview and a path
+        // no tool of the caller's can open. It honors no more than this.
+        _meta: { "anthropic/maxResultSizeChars": 500_000 },
       })),
     }));
     server.setRequestHandler(CallToolRequestSchema, (request) => {
@@ -760,7 +763,15 @@ export function createBridgeRuntime(dependencies: BridgeRuntimeDependencies = {}
       queryCtx.sessionStoreWriter = storeWriter;
       const queryOptions: Options = {
         ...request.queryOptions,
-        sessionStore: storeWriter,
+        sessionStore: {
+          ...storeWriter,
+          // Saved as it arrives, not when the turn ends: a turn can run for hours of tool calls,
+          // and this runtime may be evicted or its process restarted before the result.
+          async append(key, entries) {
+            await storeWriter.append(key, entries);
+            if (key.subpath === undefined) saveContext(doppel, key.sessionId);
+          },
+        },
         // A rebuild renders its prefix from this transcript, and one usually arrives mid-turn,
         // while the query waits on a tool call. Batched mirroring holds the whole turn until its
         // result, and a forced close fences the late flush, so the rebuild would see none of it.
@@ -878,7 +889,6 @@ export function createBridgeRuntime(dependencies: BridgeRuntimeDependencies = {}
             debug(
               `provider: turn complete, doppel=${doppel.label}, session=${sessionId.slice(0, 8)}, cursor=${queryCtx.latestCursor}, storedRecords=${sessionStore.entryCount(sessionId)}`,
             );
-            saveContext(doppel, sessionId);
           }
           if (!verdict) {
             observeCompensation(queryCtx, "unclassified_result", null);
@@ -1598,16 +1608,16 @@ export function createBridgeRuntime(dependencies: BridgeRuntimeDependencies = {}
 
   function saveContext(doppel: Doppel, sessionId: string): void {
     if (doppel.kind !== "host" || !dependencies.saveHostContext) return;
-    const transcript = sessionStore.load(sessionId);
+    const transcript = sessionStore.peek(sessionId);
     if (!transcript) return;
     const context = carriedContext(transcript);
     const serialized = JSON.stringify(context);
     if (serialized === doppel.savedContext) return;
-    doppel.savedContext = serialized;
     debug(
       `provider: saving context for ${doppel.label}: ${context.attachments.length} attachments, ${context.boundaries.length} turn boundaries`,
     );
     dependencies.saveHostContext(context);
+    doppel.savedContext = serialized;
   }
 
   function hostTranscript(): SessionStoreEntry[] | null {

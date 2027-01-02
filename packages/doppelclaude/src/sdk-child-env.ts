@@ -39,6 +39,9 @@ export function sdkChildEnv(): NodeJS.ProcessEnv {
     // Claude Code cuts MCP tool descriptions at 4096 characters; the caller's tools are its own,
     // so they reach the model whole.
     CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: "1000000",
+    // Claude Code cuts the text of a tool result that also holds an image at 25,000 tokens. Results
+    // of text alone are governed by each tool's `anthropic/maxResultSizeChars`.
+    MAX_MCP_OUTPUT_TOKENS: "1000000",
     // The caller owns context, and the countdown it appends to tool results moves every turn.
     CLAUDE_CODE_TOTAL_TOKENS_REMINDER: "off",
     // The caller owns the conversation; Claude Code telling the model the user has not heard from

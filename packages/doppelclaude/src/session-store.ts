@@ -149,6 +149,11 @@ export class BridgeSessionStore {
     return transcript ? cloneEntries(transcript.entries) : null;
   }
 
+  /** The stored entries themselves, for a reader that only looks: a long transcript is megabytes. */
+  peek(sessionId: string): readonly SessionStoreEntry[] | null {
+    return this.transcripts.get(transcriptKey(sessionId))?.entries ?? null;
+  }
+
   entryCount(sessionId: string, subpath?: string): number {
     return this.transcripts.get(transcriptKey(sessionId, subpath))?.entries.length ?? 0;
   }

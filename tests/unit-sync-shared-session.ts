@@ -222,6 +222,8 @@ describe("rebuild rendering", () => {
   const counts = {
     contextAttachments: 4,
     emptyToolResults: 1,
+    failedToolResults: 0,
+    imageNotes: 0,
     sanitizedToolIds: 1,
     synthesizedToolResults: 0,
     droppedToolResults: 0,
@@ -298,6 +300,71 @@ describe("rebuild rendering", () => {
     assert.deepEqual(shape(store.load(result.sessionId) ?? []), expected);
   });
 
+  it("drops the record of a queued message this history no longer holds", () => {
+    const saved = readCarriedContext({
+      attachments: [
+        {
+          group: 2,
+          attachment: { type: "queued_command", prompt: [{ type: "text", text: "hurry up" }] },
+        },
+      ],
+      boundaries: [],
+    });
+    const store = new BridgeSessionStore();
+    const runtime = createCoreRuntime({ sessionStore: store, loadHostContext: () => saved });
+    void runtime.designateHost("host-session-id");
+
+    const result = runtime.test.syncHostSession(history, cwd);
+
+    assert.equal(result.rebuild?.contextAttachments, 0);
+    assert.ok(result.sessionId);
+    assert.ok(!JSON.stringify(store.load(result.sessionId)).includes("hurry up"));
+  });
+
+  it("keeps mid-turn messages in the order the user sent them", () => {
+    const queued = (text: string) => ({
+      group: 2,
+      attachment: { type: "queued_command", prompt: [{ type: "text", text }] },
+    });
+    const order = (records: string[], sent: string[]) => {
+      const store = new BridgeSessionStore();
+      const runtime = createCoreRuntime({
+        sessionStore: store,
+        loadHostContext: () =>
+          readCarriedContext({ attachments: records.map(queued), boundaries: [] }),
+      });
+      void runtime.designateHost("host-session-id");
+      const messages = history.map((message, index) =>
+        index === 3
+          ? {
+              ...message,
+              content: [
+                ...(message.content as unknown[]),
+                ...sent.map((text) => ({ type: "text", text })),
+              ],
+            }
+          : message,
+      ) as MessageParam[];
+      const { sessionId } = runtime.test.syncHostSession(messages, cwd);
+      assert.ok(sessionId);
+      return (store.load(sessionId) ?? []).flatMap((record) =>
+        [...JSON.stringify(record).matchAll(/"text":"(stop|go on|wait)"/g)].map(
+          ([, text]) => `${record.type}:${text}`,
+        ),
+      );
+    };
+
+    assert.deepEqual(order(["stop", "go on"], ["stop", "go on"]), [
+      "attachment:stop",
+      "attachment:go on",
+    ]);
+    assert.deepEqual(order(["stop"], ["stop", "go on"]), ["user:stop", "user:go on"]);
+    assert.deepEqual(order(["stop", "go on"], ["wait", "go on"]), [
+      "user:wait",
+      "attachment:go on",
+    ]);
+  });
+
   // A query started on tool results the history already held: Claude Code wrote its synthetic
   // turn and the replay prompt between those results and the reply, as a live query did.
   function replayTranscript() {
@@ -347,6 +414,11 @@ describe("rebuild rendering", () => {
       restored.slice(4, 6).map((record) => (record.message as { content: unknown }).content),
       [[{ type: "text", text: "No response requested." }], "Continue the pending task."],
     );
+
+    const session = runtime.test.getHostSession();
+    assert.ok(session);
+    runtime.test.setHostSession({ ...session, rebuildReason: "test" });
+    assert.equal(runtime.test.syncHostSession(history, cwd).rebuild?.turnBoundaries, 1);
   });
 
   it("leaves a boundary out when the history's results no longer stand alone", () => {

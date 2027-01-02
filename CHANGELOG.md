@@ -10,6 +10,10 @@
 ### Fixed
 
 - **HTTP: conversations that arrive together no longer refuse each other.** At the runtime limit, each new request closed an idle conversation to make room, then counted the others still waiting and returned 503.
+- **Claude Code's context is saved while a turn runs, not only when it ends.** A conversation evicted or restarted in the middle of a turn lost its context, or got an older copy, so its next request missed the prompt cache and Claude lost its earlier thinking.
+- **Claude reads long tool results whole, up to 500,000 characters.** Claude Code replaced any text result over 50,000 characters with a 2 KB preview or an error, and a path Claude could not open. A rebuild then sent the full text and missed the prompt cache.
+- **Images and failed tool calls survive a restart unchanged.** Claude Code adds a note beside every image and turns a failed result into one trimmed string, cut in the middle past 11,024 characters. A rebuild sent them as the client wrote them, so the prompt cache missed from the first one on.
+- **A message sent while Claude worked is no longer repeated after a rebuild.** Claude read it twice, and the prompt cache missed from there on.
 
 ## [0.18.0] - 2026-12-29
 
